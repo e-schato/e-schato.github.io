@@ -103,6 +103,8 @@ def metadonnees(root, chemin: Path) -> dict:
         "segments": len(regs),
         "norm_relue": any(r.get(XML_ID) == "relecture-norm" for r in root.iterfind(".//t:respStmt", NS)),
         "regs_relus": sum(1 for r in regs if r.get("resp") == "#relecture-norm"),
+        # relu automatiquement par Claude, pas encore contrôlé par une personne (respStmt de apply_norm.py)
+        "relu_claude": any(r.get(XML_ID) == "relecture-claude" for r in root.iterfind(".//t:respStmt", NS)),
     }
 
 
@@ -426,7 +428,8 @@ def page_catalogue(nom: str, livres: list[dict]) -> str:
     for m in sorted(livres, key=lambda m: (str(m["annee"]), m["titre"])):
         ustc = (f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">{esc(m["ustc"])}</a>'
                 if m["ustc"] else '<span class="vide" title="Pas de notice USTC dans la liste">—</span>')
-        etat = ('<span class="badge oui" title="Normalisation contrôlée à la main">oui</span>' if m["norm_relue"]
+        etat = ('<span class="badge non" title="Transcription et normalisation relues automatiquement par Claude, pas encore toutes contrôlées">non</span>' if m["relu_claude"]
+                else '<span class="badge oui" title="Normalisation contrôlée à la main">oui</span>' if m["norm_relue"]
                 else '<span class="badge non" title="Normalisation automatique, pas encore contrôlée">non</span>')
         lignes.append(f"""<tr>
   <td class="num">{esc(m['annee'])}</td>
@@ -463,7 +466,8 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
     meta.append(f'<a href="tei/{esc(m["id"])}.xml" download>TEI</a>')
     if m["publie_le"]:
         meta.append(f"publié le {date_fr(m['publie_le'])}" + (f", mis à jour le {date_fr(m['maj_le'])}" if m["maj_le"] else ""))
-    relu = ("Normalisation relue" if m["norm_relue"]
+    relu = ("Document non contrôlé : transcription, mise en page et normalisation relues automatiquement (Claude), pas encore par une personne" if m["relu_claude"]
+            else "Normalisation relue" if m["norm_relue"]
             else f"Normalisation automatique ({m['regs_relus']} segment{'s' if m['regs_relus'] > 1 else ''} relu{'s' if m['regs_relus'] > 1 else ''} sur {m['segments']})")
     return f"""
 <section class="texte">

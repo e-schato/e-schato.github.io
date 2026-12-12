@@ -136,3 +136,11 @@ def test_totaux_du_catalogue():
     from construire import totaux
     assert totaux([{"pages": 8}, {"pages": 1200}]) == "2\u00a0documents · 1\u202f208\u00a0pages"
     assert totaux([{"pages": 1}]) == "1\u00a0document · 1\u00a0page"
+
+
+def test_document_pre_traite_par_claude_non_controle():
+    """2026-12-12 : un livre relu par Claude seul est publié « non contrôlé », même s'il porte quelques
+    décisions humaines ; il ne passe à « oui » que quand plus aucun choix de Claude n'y reste."""
+    src = (Path(__file__).parents[1] / "construire.py").read_text(encoding="utf-8")
+    assert '"relu_claude": any(r.get(XML_ID) == "relecture-claude"' in src
+    assert src.index('if m["relu_claude"]') < src.index('if m["norm_relue"]')
