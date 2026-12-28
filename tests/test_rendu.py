@@ -144,3 +144,17 @@ def test_document_pre_traite_par_claude_non_controle():
     src = (Path(__file__).parents[1] / "construire.py").read_text(encoding="utf-8")
     assert '"relu_claude": any(r.get(XML_ID) == "relecture-claude"' in src
     assert src.index('if m["relu_claude"]') < src.index('if m["norm_relue"]')
+
+
+def test_manchette_dans_un_paragraphe():
+    # 2026-12-28 : une manchette au milieu d'un paragraphe ne doit pas le fermer (<p> dans <p>)
+    h = rendu('<p><seg><orig>Le texte</orig></seg><note><p><seg><orig>Matt. 5.</orig></seg></p></note></p>')
+    assert "Matt. 5." in h and "note imprimée" not in h and h.count("<p") == 1
+
+
+def test_liste_un_article_par_ligne():
+    # 2026-12-28, Arrest translaté : 26 articles de péage affichés d'un seul tenant
+    h = rendu('<list><item><seg xml:id="a"><orig><lb/>Pour charge d\'huile cinq de¬<lb/>niers, &amp; la<lb/>tierce,</orig>'
+              '<reg>Pour charge</reg></seg></item><item><seg xml:id="b"><orig><lb/>Pour cent</orig><reg>Pour cent</reg></seg></item></list>')
+    assert '<div class="liste"><div class="item">' in h and h.count('<div class="item">') == 2
+    assert 'title="Pour charge d&#x27;huile cinq deniers, &amp; la tierce, (' in h  # infobulle : lignes séparées, mot recollé

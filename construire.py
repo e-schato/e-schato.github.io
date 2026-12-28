@@ -110,8 +110,8 @@ def metadonnees(root, chemin: Path) -> dict:
 
 # --------------------------------------------------------------------------- TEI -> HTML
 FW = {"runningTitle": "titre courant", "quiremarks": "signature ou réclame", "numbering": "foliotation"}
-BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div"}
-CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l"}
+BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div", "item": "div"}
+CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l", "item": "item"}
 
 
 class Rendu:
@@ -177,12 +177,17 @@ class Rendu:
             return f'<section class="{cl}">{self.enfants(el, mode)}</section>'
         if n == "lg":
             return f'<div class="lg">{self.enfants(el, mode)}</div>'
+        if n == "list":  # péages, articles d'un compte : un article par ligne
+            return f'<div class="liste">{self.enfants(el, mode)}</div>'
         if n in BLOCS:
             self.debut_bloc = True
             tag = BLOCS[n]
             cl = CLASSES.get(n)
             if el.get("rend") == "styled":  # MainZone-PStyled : paragraphe composé autrement (italique)
                 cl = f"{cl} styled" if cl else "styled"
+            if any(local(a) == "note" and local(a.getparent()) in BLOCS for a in el.iterancestors(f"{TEI}note")):
+                # manchette posée dans un paragraphe : un <p> HTML n'en contient pas un autre
+                return self.enfants(el, mode)
             corps = self.enfants(el, mode)
             self.debut_bloc = True
             return f'<{tag}{f" class={chr(34)}{cl}{chr(34)}" if cl else ""}>{corps}</{tag}>'
@@ -218,7 +223,7 @@ class Rendu:
             statut, info = "incertain", "normalisation automatique incertaine"
         else:
             statut, info = "auto", "normalisation automatique"
-        diplo = espace("".join(orig.itertext())).strip()
+        diplo = espace(re.sub(r"[¬-]\s+", "", texte_de(orig))).strip()  # infobulle : lignes séparées, mots recollés
         return (f'{avant}<span class="seg" id="{esc(sid)}">'
                 f'<span class="orig">{h_orig}</span>'
                 f'<span class="reg {statut}" title="{esc(diplo)} ({info})">{h_reg}</span></span>{apres}')
