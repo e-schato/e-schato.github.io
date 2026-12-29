@@ -165,7 +165,13 @@ class Rendu:
             cl = "lettrine" if el.get("rend") == "drop-capital" else "hi"
             return f'<span class="{cl}">{self.enfants(el, mode)}</span>'
         if n == "figure":
-            return '<span class="figure diplo" title="Ornement ou illustration">❦</span>'
+            image = '<span class="figure diplo" title="Ornement ou illustration">❦</span>'
+            titres = [c for c in el if local(c) == "head"]  # légende imprimée (GraphicZone-Head) : du texte, dans les deux vues
+            for t in titres:
+                self.debut_bloc = True
+                image = f'<div class="legende">{self.enfants(t, mode)}</div>' + image
+            self.debut_bloc = self.debut_bloc or bool(titres)
+            return image
         if n == "note":
             # note manuscrite (ajout d'un possesseur) : vue diplomatique seulement ; note imprimée : partout
             lab, cl = ("note manuscrite", "note diplo") if el.get("type") == "handwritten" else ("note", "note")

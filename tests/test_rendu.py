@@ -158,3 +158,11 @@ def test_liste_un_article_par_ligne():
               '<reg>Pour charge</reg></seg></item><item><seg xml:id="b"><orig><lb/>Pour cent</orig><reg>Pour cent</reg></seg></item></list>')
     assert '<div class="liste"><div class="item">' in h and h.count('<div class="item">') == 2
     assert 'title="Pour charge d&#x27;huile cinq deniers, &amp; la tierce, (' in h  # infobulle : lignes séparées, mot recollé
+
+
+def test_legende_d_une_image_dans_les_deux_vues():
+    # 2026-12-29, médailles de 1572 : « Endroict » et « Reuers » (GraphicZone-Head) sont du texte imprimé
+    h = rendu('<figure><head><seg xml:id="s1"><orig><lb/>Reuers</orig><reg>Revers</reg></seg></head></figure>')
+    assert '<div class="legende">' in h and "Reuers" in h and "Revers" in h
+    assert h.index("legende") < h.index("❦") and h.count("diplo") == 1
+    assert "legende" not in rendu("<figure/>")

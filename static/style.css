@@ -190,6 +190,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .edition .lettrine { font-size: 1.9em; line-height: 1; color: var(--rubrique); font-weight: 600; }
 .mode-orig .lettrine { float: left; font-size: 2.9em; margin: .05em .12em 0 0; }
 .edition .figure { color: var(--rubrique); display: block; text-align: center; margin: .6em 0; }
+.edition .legende { text-align: center; font-style: italic; margin: .8em 0 0; }
 .edition .note { font-family: var(--sans); font-size: .82em; color: var(--encre-douce); }
 .edition .note-lab { font-style: italic; }
 
