@@ -229,7 +229,7 @@ class Rendu:
             statut, info = "incertain", "normalisation automatique incertaine"
         else:
             statut, info = "auto", "normalisation automatique"
-        diplo = espace(re.sub(r"[¬-]\s+", "", texte_de(orig))).strip()  # infobulle : lignes séparées, mots recollés
+        diplo = espace(recoller(texte_de(orig))).strip()  # infobulle : lignes séparées, mots recollés
         return (f'{avant}<span class="seg" id="{esc(sid)}">'
                 f'<span class="orig">{h_orig}</span>'
                 f'<span class="reg {statut}" title="{esc(diplo)} ({info})">{h_reg}</span></span>{apres}')
@@ -254,6 +254,12 @@ def texte_de(el) -> str:
     return "".join(morceaux)
 
 
+def recoller(texte: str) -> str:
+    """Mots coupés en fin de ligne recollés, sans le guillemet que l'imprimeur répète en tête de chaque ligne d'une
+    citation (« fidel¬ „ lement » → « fidellement »)."""
+    return re.sub(r"[¬-]\s+", "", re.sub(r"(^|\s)„\s+", r"\1", texte))
+
+
 def phrases(root) -> list[tuple[str, str, str]]:
     """(xml:id, texte normalisé, texte diplomatique) de chaque segment, pour l'index de recherche.
     Diplomatique : césures recollées (« fortifie¬ roit » → « fortifieroit »), pour qu'on puisse chercher le mot."""
@@ -262,7 +268,7 @@ def phrases(root) -> list[tuple[str, str, str]]:
         orig, reg = seg.find(f"{TEI}orig"), seg.find(f"{TEI}reg")
         if orig is None or not seg.get(XML_ID):
             continue
-        o = re.sub(r"[¬-]\s+", "", texte_de(orig))
+        o = recoller(texte_de(orig))
         r = texte_de(reg) if reg is not None else o
         out.append((seg.get(XML_ID), espace(r).strip(), espace(o).strip()))
     return out

@@ -166,3 +166,10 @@ def test_legende_d_une_image_dans_les_deux_vues():
     assert '<div class="legende">' in h and "Reuers" in h and "Revers" in h
     assert h.index("legende") < h.index("❦") and h.count("diplo") == 1
     assert "legende" not in rendu("<figure/>")
+
+
+def test_guillemet_repete_en_tete_de_ligne():
+    # 2026-12-29, bsb10177424 : « „ » en tête de chaque ligne d'une citation, y compris au milieu d'un mot coupé
+    from construire import recoller
+    assert recoller("„ ſert à Dieu fidel¬ „ lement & de „ cœur") == "ſert à Dieu fidellement & de cœur"
+    assert recoller("fortifie¬ roit") == "fortifieroit"
