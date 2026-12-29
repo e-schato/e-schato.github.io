@@ -257,7 +257,8 @@ def texte_de(el) -> str:
 def recoller(texte: str) -> str:
     """Mots coupés en fin de ligne recollés, sans le guillemet que l'imprimeur répète en tête de chaque ligne d'une
     citation (« fidel¬ „ lement » → « fidellement »)."""
-    return re.sub(r"[¬-]\s+", "", re.sub(r"(^|\s)„\s+", r"\1", texte))
+    # ¬ : mot coupé, recollé ; - : trait d'union imprimé en bout de ligne, gardé (« vingt- deux » → « vingt-deux »)
+    return re.sub(r"(?<=\S)-\s+", "-", re.sub(r"¬\s+", "", re.sub(r"(^|\s)„\s+", r"\1", texte)))
 
 
 def phrases(root) -> list[tuple[str, str, str]]:

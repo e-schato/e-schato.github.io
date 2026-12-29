@@ -173,3 +173,4 @@ def test_guillemet_repete_en_tete_de_ligne():
     from construire import recoller
     assert recoller("„ ſert à Dieu fidel¬ „ lement & de „ cœur") == "ſert à Dieu fidellement & de cœur"
     assert recoller("fortifie¬ roit") == "fortifieroit"
+    assert recoller("ſi eſt- ce que le vingt- „ deux") == "ſi eſt-ce que le vingt-deux"  # trait d'union gardé (2026-12-29)
