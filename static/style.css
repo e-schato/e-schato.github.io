@@ -186,6 +186,8 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .edition .l { margin: 0; }
 .edition .liste { margin: 0 0 1.2em; }
 .edition .item { margin: 0 0 .35em; padding-left: 1.2em; text-indent: -1.2em; }
+.edition .citation { margin: 0 0 1.2em 1.5em; }  /* MainZone-PQuoted : citation détachée */
+.edition sup { font-size: .7em; line-height: 0; }
 .edition .signe { text-align: right; font-variant: small-caps; margin-top: 1.2em; }
 .edition .lettrine { font-size: 1.9em; line-height: 1; color: var(--rubrique); font-weight: 600; }
 .mode-orig .lettrine { float: left; font-size: 2.9em; margin: .05em .12em 0 0; }
@@ -193,6 +195,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .edition .legende { text-align: center; font-style: italic; margin: .8em 0 0; }
 .edition .note { font-family: var(--sans); font-size: .82em; color: var(--encre-douce); }
 .edition .note-lab { font-style: italic; }
+.edition .manque { color: var(--rubrique); font-size: .8em; font-style: italic; margin: 0 .3em; }
 
 /* deux formes du texte */
 .mode-reg .orig, .mode-orig .reg { display: none; }

@@ -80,7 +80,10 @@ def metadonnees(root, chemin: Path) -> dict:
 
     bibl = ".//t:sourceDesc/t:bibl"
     date = root.find(f"{bibl}/t:date", NS)
-    ref = root.find(f"{bibl}/t:ref", NS)  # la numérisation utilisée (pas celle de secours)
+    # la numérisation employée : son propre <bibl xml:id="numerisation"> depuis le 2026-12-29 ; avant, dans la notice
+    scan = next((b for b in root.iterfind(".//t:sourceDesc//t:bibl", NS) if b.get(XML_ID) == "numerisation"), root.find(bibl, NS))
+    ref = scan.find("t:ref", NS) if scan is not None else None
+    diffuseur = scan.find("t:distributor", NS) if scan is not None else None
     regs = root.findall(".//t:reg", NS)
     pages = root.findall(".//t:body//t:pb", NS)
     # identifiant public (ustc-NNNN, eschato-NNNN) ; dans les TEI de travail du prototype, celui de la numérisation
@@ -97,7 +100,7 @@ def metadonnees(root, chemin: Path) -> dict:
         "titre": txt(f"{bibl}/t:title") or txt(".//t:titleStmt/t:title") or ident,
         "annee": (date.get("when") if date is not None else "") or "",
         "ustc": txt(f"{bibl}/t:idno[@type='USTC']"),
-        "source": txt(f"{bibl}/t:distributor"),
+        "source": espace(diffuseur.text or "").strip() if diffuseur is not None else "",
         "numerisation": ref.get("target") if ref is not None else "",
         "pages": len(pages),
         "segments": len(regs),
@@ -110,8 +113,9 @@ def metadonnees(root, chemin: Path) -> dict:
 
 # --------------------------------------------------------------------------- TEI -> HTML
 FW = {"runningTitle": "titre courant", "quiremarks": "signature ou réclame", "numbering": "foliotation"}
-BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div", "item": "div"}
-CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l", "item": "item"}
+BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div", "item": "div", "quote": "blockquote", "dateline": "p"}
+CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l", "item": "item", "quote": "citation", "dateline": "date"}
+EXPOSANT = re.compile(r"\^([\w*†‡]+)")  # « Ma^té », « croix^b » : lettre supérieure de la transcription
 
 
 class Rendu:
@@ -125,7 +129,7 @@ class Rendu:
         s = espace(s)
         if s.strip():
             self.debut_bloc = False
-        return esc(s)
+        return EXPOSANT.sub(r"<sup>\1</sup>", esc(s))
 
     def page(self, pb, classe: str) -> str:
         n = pb.get("n") or str(len(self.pages) + 1)
@@ -172,6 +176,16 @@ class Rendu:
                 image = f'<div class="legende">{self.enfants(t, mode)}</div>' + image
             self.debut_bloc = self.debut_bloc or bool(titres)
             return image
+        if n == "gap":  # pages absentes de la numérisation, bas d'image coupé
+            k, unite = el.get("quantity"), {"page": "page", "line": "ligne"}.get(el.get("unit"))
+            if el.get("reason") not in ("missing", "cropped") or not unite:
+                return ""
+            env = "environ " if el.get("cert") == "low" and k else ""
+            quoi = (f"{env}{k} {unite}{'s' if int(k) > 1 else ''}" if k else f"{unite}s") + " manquante" + ("" if k == "1" else "s")
+            classe = "manque pb-orig" if mode == "orig" else "manque"
+            return f'<span class="{classe}" title="Absent de l’exemplaire numérisé">[{quoi}]</span>'
+        if n == "note" and el.get("type") == "stamp":  # tampon posé entre deux blocs : pas affiché
+            return ""
         if n == "note":
             # note manuscrite (ajout d'un possesseur) : vue diplomatique seulement ; note imprimée : partout
             lab, cl = ("note manuscrite", "note diplo") if el.get("type") == "handwritten" else ("note", "note")
@@ -216,9 +230,11 @@ class Rendu:
                     texte += "".join(el.itertext())
                 texte += el.tail or ""
             return texte.strip()
-        pbs = list(orig.iter(f"{TEI}pb"))
-        avant = "".join(self.page(pb, "pb-norm") for pb in pbs if suite(pb))
-        apres = "".join(self.page(pb, "pb-norm") for pb in pbs if not suite(pb))
+        def saut(el):  # saut de page, ou pages absentes signalées devant lui
+            return self.page(el, "pb-norm") if local(el) == "pb" else self.noeud(el).replace('class="manque"', 'class="manque pb-norm"')
+        pbs = list(orig.iter(f"{TEI}pb", f"{TEI}gap"))
+        avant = "".join(saut(pb) for pb in pbs if suite(pb))
+        apres = "".join(saut(pb) for pb in pbs if not suite(pb))
         debut = self.debut_bloc
         h_orig = self.enfants(orig, "orig")
         self.debut_bloc = debut
@@ -249,7 +265,8 @@ def texte_de(el) -> str:
     for c in el:
         if local(c) not in HORS_PHRASE:
             morceaux.append(texte_de(c))
-        morceaux.append(" " if local(c) in ("lb", "pb") else "")
+        # break="no" : mot coupé sans tiret par l'imprimeur (« ſem<lb break="no"/>blable »), à chercher d'un seul tenant
+        morceaux.append(" " if local(c) in ("lb", "pb") and c.get("break") != "no" else "")
         morceaux.append(c.tail or "")
     return "".join(morceaux)
 
