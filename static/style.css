@@ -53,7 +53,7 @@ h1, h2, h3 { font-weight: 600; line-height: 1.25; }
   background: var(--papier);
   position: sticky; top: 0; z-index: 10;
 }
-.marque { font-size: 1.45rem; font-weight: 600; color: var(--encre); text-decoration: none; letter-spacing: .01em; }
+.marque { font-size: 1.45rem; font-weight: 600; color: var(--encre); text-decoration: none; letter-spacing: .01em; white-space: nowrap; }
 .bandeau nav { display: flex; gap: 1.4rem; font-family: var(--sans); font-size: .88rem; }
 .bandeau nav a { color: var(--encre-douce); text-decoration: none; }
 .bandeau nav a:hover { color: var(--rubrique); }
@@ -198,6 +198,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .edition .manque { color: var(--rubrique); font-size: .8em; font-style: italic; margin: 0 .3em; }
 
 /* deux formes du texte */
+.seg { scroll-margin-top: 40vh; }
 .mode-reg .orig, .mode-orig .reg { display: none; }
 .mode-reg .reg::after { content: " "; }
 .mode-orig .edition, .edition.mode-orig { line-height: 1.6; }
@@ -258,16 +259,66 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 
 /* recherche */
 .recherche { max-width: 52rem; margin: 0 auto; }
-.champ-recherche input { width: 100%; font: inherit; font-size: 1.15rem; padding: .55em .7em; border: 1px solid var(--encre-douce); border-radius: 4px; background: transparent; color: inherit; }
-.recherche .aide { font-family: var(--sans); font-size: .8rem; color: var(--encre-douce); margin: .6em 0 1.2em; }
-.recherche .bilan { font-family: var(--sans); font-size: .85rem; }
-.res-livre h2 { font-size: 1.05rem; margin: 1.4em 0 .4em; }
-.res-annee, .res-n { font-family: var(--sans); font-size: .75rem; color: var(--encre-douce); font-weight: normal; }
-.res-n::before { content: "· "; }
-.res-livre ol { margin: 0; padding-left: 1.2em; }
+.champ-recherche { display: flex; gap: .5rem; }
+.champ-recherche input { flex: 1; min-width: 0; font: inherit; font-size: 1.15rem; padding: .55em .7em; border: 1px solid var(--encre-douce); border-radius: 4px; background: var(--papier); color: inherit; }
+.champ-recherche input:focus, .ici input:focus { outline: 2px solid var(--rubrique); outline-offset: -1px; }
+.champ-recherche button, .plus {
+  font-family: var(--sans); font-size: .9rem; padding: .5em 1.1em; border: 1px solid var(--rubrique); border-radius: 4px;
+  background: var(--rubrique); color: var(--papier); cursor: pointer;
+}
+.accroche .champ-recherche { max-width: 32rem; margin: 2rem auto 0; }
+.options { font-family: var(--sans); font-size: .85rem; margin: .8em 0; }
+.options summary, .notice summary { cursor: pointer; color: var(--encre-douce); }
+.options-corps { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; padding: .7em 0 .2em; }
+.options input[type="number"] { width: 5.2rem; }
+.options input[type="number"], .options select { font: inherit; padding: .3em .4em; border: 1px solid var(--filet); border-radius: 4px; background: var(--papier); color: var(--encre); }
+.aide { font-family: var(--sans); font-size: .8rem; color: var(--encre-douce); margin: .6em 0 1.2em; }
+.mot { font: inherit; padding: 0; border: 0; background: none; color: var(--rubrique); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
+.bilan { font-family: var(--sans); font-size: .95rem; font-weight: 600; margin: 0 0 .3em; }
+.aussi { font-family: var(--sans); font-size: .85rem; color: var(--encre-douce); }
+.aussi p { margin: .2em 0; }
+.aussi .n { font-size: .85em; }
+.res-livre { border-top: 1px solid var(--filet); margin-top: 1.4em; }
+.res-livre h2 { font-size: 1.05rem; margin: .9em 0 0; }
+.res-livre h2 a { color: inherit; text-decoration: none; }
+.res-livre h2 a:hover, .res-livre li > a:hover { text-decoration: underline; }
+.res-info, .res-page { font-family: var(--sans); font-size: .78rem; color: var(--encre-douce); }
+.res-info { margin: .1em 0 .6em; }
+.res-livre ol { list-style: none; margin: 0; padding: 0; }
 .res-livre li { margin: 0 0 .7em; }
 .res-livre li > a { color: inherit; text-decoration: none; }
-.res-livre li > a:hover { text-decoration: underline; }
-.res-autre { display: block; font-size: .85rem; color: var(--encre-douce); }
-.recherche mark { background: var(--trouve); color: inherit; padding: 0 .05em; }
+.res-page { margin-left: .6em; white-space: nowrap; }
+.res-autre { display: block; font-size: .88rem; color: var(--encre-douce); }
+.suite { font-family: var(--sans); font-size: .82rem; padding: 0; border: 0; background: none; color: var(--rubrique); cursor: pointer; }
+.suite:hover { text-decoration: underline; }
+.plus { display: block; margin: 2em auto 0; background: transparent; color: var(--rubrique); }
+.plus[hidden] { display: none; }
+.plus:disabled { opacity: .5; }
+mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radius: 2px; }
+::highlight(trouve) { background-color: var(--trouve); }
+::highlight(ici) { background-color: var(--rubrique); color: var(--papier); }
 .seg.trouve { background: var(--trouve); transition: background 2s; }
+
+/* recherche dans un texte */
+.ici { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
+.ici input { font: inherit; width: 10rem; padding: .35rem .6rem; border: 1px solid var(--filet); border-radius: 4px; background: var(--papier); color: var(--encre); }
+.ici button { font: inherit; width: 1.9rem; height: 1.9rem; border: 1px solid var(--filet); border-radius: 4px; background: transparent; color: var(--encre); cursor: pointer; }
+.ici [hidden] { display: none; }
+#ici-n { color: var(--encre-douce); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* notice */
+.notice { font-family: var(--sans); font-size: .82rem; margin: .5rem 0; max-width: 50rem; }
+.notice dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: .6rem 0; }
+.notice dt { color: var(--encre-douce); }
+.notice dd { margin: 0; }
+.catalogue .qui { display: block; font-family: var(--sans); font-size: .78rem; color: var(--encre-douce); }
+.badge.partie { background: color-mix(in srgb, var(--incertain) 45%, transparent); color: var(--encre); font-weight: 600; }
+
+@media (max-width: 640px) {
+  .bandeau nav { gap: .8rem; }
+  .outils { gap: .5rem 1rem; }
+  .ici { margin-left: 0; width: 100%; }
+  .ici input { flex: 1; width: 4rem; min-width: 4rem; }
+  .notice dl { grid-template-columns: 1fr; gap: 0; }
+  .notice dd { margin-bottom: .5rem; }
+}

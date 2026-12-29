@@ -2,18 +2,20 @@
 
 Site du projet **e-schato** (eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle) : éditions numériques des corpus, produites à partir des fichiers TEI.
 
-Le site est statique, sans framework : un script Python (`construire.py`) transforme les TEI en pages HTML, avec une feuille de style et deux petits scripts (`static/`).
+Le site est statique, sans framework : un script Python (`construire.py`) transforme les TEI en pages HTML, avec une feuille de style et quelques petits scripts (`static/`).
 
 ## Pages
 
 - **Accueil** : présentation du projet et des corpus.
 - **Méthode** : la chaîne de traitement, de l'image à la TEI.
-- **Catalogue** de chaque corpus : année, titre, n° USTC, nombre de pages, état de la normalisation. Le tableau se filtre et se trie.
+- **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
 - **Édition** de chaque texte :
   - texte **normalisé** ou **diplomatique** ;
   - fac-similé IIIF chargé depuis la bibliothèque d'origine et synchronisé avec la lecture ;
   - normalisations incertaines signalées à la demande ;
   - forme diplomatique au survol ;
+  - recherche dans la page ;
+  - notice : auteur, imprimeur, exemplaire, autres reproductions ;
   - TEI téléchargeable.
 
 ## Identifiants
@@ -53,9 +55,15 @@ Présentation scientifique, équipe, institution, manière de citer, conventions
 
 ## Recherche
 
-`recherche.html` cherche dans tous les textes, côté navigateur (pas de serveur). `construire.py` écrit l'index
-`static/recherche-index.js` : toutes les phrases (segments), texte normalisé et diplomatique (césures recollées,
-titres courants et tampons exclus). La recherche ignore majuscules, accents et graphies anciennes (ſ = s, u = v,
-i = j : `plier()`, à garder identique dans `construire.py` et `static/recherche.js`) ; plusieurs mots = tous présents ;
-« expression exacte » entre guillemets. Un résultat ouvre le livre sur la phrase (`<id>.html?vue=orig#<xml:id>`).
-L'index fait environ 70 Ko pour six livres : à découper par corpus quand il grossira.
+`recherche.html` cherche dans tous les textes, dans le navigateur (pas de serveur). `index_recherche.py` écrit un index découpé
+dans `static/recherche/` : un fichier par début de mot (deux lettres) et un par texte. Le navigateur ne charge que les
+morceaux dont la question a besoin.
+
+- Mots entiers ; `prophet*`, ou la case « Mots qui commencent ainsi », pour un début de mot.
+- Plusieurs mots : les phrases qui les ont tous. « Expression » entre guillemets : les mots à la suite.
+- Majuscules, accents et graphies anciennes ne comptent pas (ſ = s, u = v, i = j, & = et). La table `EQUIV` est la même dans
+  `index_recherche.py` et `static/commun.js` ; un test compare les deux.
+- Options : années, forme du texte, tri, affichage des deux formes. Tout est dans l'adresse de la page, qui peut donc se partager.
+- Un résultat ouvre le texte sur la phrase, et la recherche continue dans la page (`<id>.html?vue=orig&q=<mots>#<xml:id>`).
+
+Tests : `python -m pytest -q`.

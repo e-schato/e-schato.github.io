@@ -65,42 +65,14 @@ def test_nom_du_projet():
 def test_phrases_pour_la_recherche():
     from construire import phrases
     root = ET.fromstring(
-        f'<TEI xmlns="{TEI}"><text><body><p><seg xml:id="s1"><orig>il ſe fortifie¬<fw type="runningTitle">'
+        f'<TEI xmlns="{TEI}"><text><body><pb n="1"/><p><seg xml:id="s1"><orig>il ſe fortifie¬<fw type="runningTitle">'
         f'<lb/>HISTOIRE</fw><pb n="2"/><lb/>roit au Roy</orig><reg>il se fortifierait au Roi</reg></seg></p>'
-        f'</body></text></TEI>')
-    ((sid, reg, orig),) = phrases(root)
-    assert sid == "s1" and reg == "il se fortifierait au Roi"
-    assert orig == "il ſe fortifieroit au Roy"  # titre courant exclu, césure recollée
-
-
-def test_plier_graphies_anciennes():
-    from construire import plier
-    assert plier("ROY") == plier("roy") == "roy"
-    assert plier("Vniuerſel") == plier("universel")
-    assert plier("Déclaration") == "declaration"
-    assert plier("mandẽment") == "mandement"
-
-
-def test_plier_identique_en_javascript():
-    # la recherche se fait dans le navigateur : plier() de recherche.js doit suivre celui de construire.py
-    js = (Path(__file__).resolve().parent.parent / "static" / "recherche.js").read_text(encoding="utf-8")
-    for paire in ('"ſ": "s"', '"v": "u"', '"j": "i"', '"æ": "ae"', '"œ": "oe"'):
-        assert paire in js
-
-
-def test_page_recherche_et_lien_du_bandeau(tmp_path):
-    from construire import construire
-    corpus = tmp_path / "tei"
-    corpus.mkdir()
-    (corpus / "ustc-1.xml").write_text(
-        f'<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>Essai</title></titleStmt></fileDesc></teiHeader>'
-        f'<text><body><p><seg xml:id="s1"><orig>Roy</orig><reg>Roi</reg></seg></p></body></text></TEI>',
-        encoding="utf-8")
-    construire({"libelles": corpus}, tmp_path / "site")
-    assert (tmp_path / "site" / "recherche.html").exists()
-    idx = (tmp_path / "site" / "static" / "recherche-index.js").read_text(encoding="utf-8")
-    assert idx.startswith("window.INDEX_RECHERCHE = ") and '"s1","Roi","Roy"' in idx
-    assert 'href="recherche.html">Rechercher</a>' in (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+        f'<p><seg xml:id="s2"><orig><pb n="3"/>Dieu</orig><reg>Dieu</reg></seg><pb n="4" type="duplicate"/>'
+        f'<seg xml:id="s3"><orig>fin</orig><reg>fin</reg></seg></p></body></text></TEI>')
+    s1, s2, s3 = phrases(root)
+    # titre courant exclu, césure recollée ; la page est celle du premier mot
+    assert s1 == ("s1", "1", "il se fortifierait au Roi", "il ſe fortifieroit au Roy")
+    assert s2[1] == "3" and s3[1] == "3"  # la page photographiée deux fois ne compte pas
 
 
 def test_tampon_jamais_affiche():
@@ -142,9 +114,15 @@ def test_totaux_du_catalogue():
 def test_document_pre_traite_par_claude_non_controle():
     """2026-12-12 : un livre relu par Claude seul est publié « non contrôlé », même s'il porte quelques
     décisions humaines ; il ne passe à « oui » que quand plus aucun choix de Claude n'y reste."""
-    src = (Path(__file__).parents[1] / "construire.py").read_text(encoding="utf-8")
-    assert '"relu_claude": any(r.get(XML_ID) == "relecture-claude"' in src
-    assert src.index('if m["relu_claude"]') < src.index('if m["norm_relue"]')
+    def controle(*resp, status=""):
+        r = "".join(f'<respStmt xml:id="{x}"><resp/><name/></respStmt>' for x in resp)
+        c = f'<encodingDesc><editorialDecl><correction status="{status}"><p/></correction></editorialDecl></encodingDesc>' if status else ""
+        return construire.metadonnees(ET.fromstring(f'<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title>{r}</titleStmt></fileDesc>{c}'
+                                                    '</teiHeader><text><body/></text></TEI>'), Path("x.xml"))["controle"]
+    assert controle("relecture-claude", "relecture-norm") == controle("relecture-claude", "relecture-norm", status="medium") == "non"
+    assert controle("relecture-claude", "relecture-norm", status="high") == "en partie"
+    assert controle("relecture-norm") == controle("relecture-norm", status="high") == "oui"
+    assert controle() == "non" and controle(status="high") == "en partie"
 
 
 def test_manchette_dans_un_paragraphe():
@@ -224,3 +202,27 @@ def test_entete_depuis_2026_12_29():
         m = construire.metadonnees(ET.fromstring(
             f'<TEI xmlns="{TEI}"><teiHeader><fileDesc><sourceDesc>{source}</sourceDesc></fileDesc></teiHeader><text><body/></text></TEI>'), Path("ustc-12.xml"))
         assert (m["titre"], m["annee"], m["ustc"], m["source"], m["numerisation"]) == ("T", "1589", "12", "Internet Archive", "https://archive.org/details/x")
+
+
+def test_notice_et_controle():
+    """La notice détaillée de l'en-tête, et l'état du contrôle en trois degrés."""
+    def lire(status, resp):
+        return construire.metadonnees(ET.fromstring(f'''<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title>
+<author><persName>Ronsard</persName> (1524-1585)</author><respStmt xml:id="{resp}"><resp/><name/></respStmt></titleStmt>
+<sourceDesc><bibl type="edition"><title>T</title><publisher>Buon.</publisher><pubPlace cert="low">Paris</pubPlace><date when="1563">1563</date>
+<idno type="OCLC">5</idno></bibl><msDesc><msIdentifier><settlement>Chicago</settlement><repository>Newberry</repository></msIdentifier></msDesc>
+<listBibl type="reproductions"><head>Autres</head><bibl cert="medium"><ref target="https://gallica.bnf.fr/x">Gallica</ref></bibl></listBibl></sourceDesc>
+</fileDesc><encodingDesc><editorialDecl><correction status="{status}"><p/></correction></editorialDecl></encodingDesc></teiHeader>
+<text><body><pb n="1"/><pb n="1" type="duplicate"/></body></text></TEI>'''), Path("x.xml"))
+    m = lire("high", "relecture-norm")
+    assert (m["auteurs"], m["lieu"], m["exemplaire"], m["pages"], m["controle"]) == (["Ronsard (1524-1585)"], "Paris ?", "Chicago, Newberry", 1, "oui")
+    assert lire("high", "relecture-claude")["controle"] == "en partie"
+    assert lire("medium", "relecture-claude")["controle"] == "non"
+    h = construire.notice(m)
+    assert "Paris ?, Buon, 1563" in h and 'href="https://gallica.bnf.fr/x"' in h and "(à vérifier)" in h
+
+
+def test_page_en_double_montree_une_fois():
+    r = construire.Rendu()
+    r.corps(ET.fromstring(f'<TEI xmlns="{TEI}"><text><body><p>a<pb n="1"/>b<pb n="1" type="duplicate"/>c</p></body></text></TEI>'))
+    assert [p["n"] for p in r.pages] == ["1"]

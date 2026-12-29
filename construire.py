@@ -6,7 +6,7 @@
 Chaque corpus est un dossier de TEI (*.xml, ou <id>/<id>.tei.xml). Le site produit :
     index.html                 accueil
     methode.html               chaîne de traitement
-    recherche.html             recherche dans tous les textes (index : static/recherche-index.js)
+    recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
     <corpus>/index.html        catalogue
     <corpus>/<id>.html         édition : texte normalisé ou diplomatique, fac-similé IIIF
     <corpus>/tei/<id>.xml      TEI à télécharger
@@ -24,6 +24,9 @@ import sys
 from pathlib import Path
 
 from lxml import etree
+
+import index_recherche
+from index_recherche import plier  # noqa: F401 (forme de recherche, employée aussi par les tests)
 
 ICI = Path(__file__).resolve().parent
 TEI = "{http://www.tei-c.org/ns/1.0}"
@@ -74,40 +77,76 @@ def trouver_tei(dossier: Path) -> list[Path]:
 
 
 def metadonnees(root, chemin: Path) -> dict:
-    def txt(xpath):
-        el = root.find(xpath, NS)
-        return espace(el.text).strip() if el is not None and el.text else ""
+    def mots(el) -> str:
+        return espace("".join(el.itertext())).strip() if el is not None else ""
 
-    bibl = ".//t:sourceDesc/t:bibl"
-    date = root.find(f"{bibl}/t:date", NS)
-    # la numérisation employée : son propre <bibl xml:id="numerisation"> depuis le 2026-12-29 ; avant, dans la notice
-    scan = next((b for b in root.iterfind(".//t:sourceDesc//t:bibl", NS) if b.get(XML_ID) == "numerisation"), root.find(bibl, NS))
-    ref = scan.find("t:ref", NS) if scan is not None else None
-    diffuseur = scan.find("t:distributor", NS) if scan is not None else None
+    def txt(xpath) -> str:
+        return mots(root.find(xpath, NS))
+
+    source = root.find(".//t:sourceDesc", NS)
+    # la notice de l'édition ancienne ; dans les fichiers publiés avant le 2026-12-29, un seul <bibl> dit tout
+    edition = next((b for b in root.iterfind(".//t:sourceDesc/t:bibl", NS) if b.get("type") == "edition"),
+                   root.find(".//t:sourceDesc/t:bibl", NS))
+    scan = next((b for b in root.iterfind(".//t:sourceDesc//t:bibl", NS) if b.get(XML_ID) == "numerisation"), edition)
+
+    def dans(el, chemin_x) -> str:
+        return mots(el.find(chemin_x, NS)) if el is not None else ""
+
+    def liens(genre) -> list[dict]:
+        """Autres reproductions, répertoires : le texte de la notice, son adresse, et si le rapprochement est sûr."""
+        out = []
+        for b in root.iterfind(f".//t:sourceDesc//t:listBibl[@type='{genre}']/t:bibl", NS):
+            lien = b.find("t:ref", NS)
+            out.append({"texte": mots(b), "url": lien.get("target") if lien is not None else "",
+                        "sur": b.get("cert") in (None, "high")})
+        return out
+
+    date = edition.find("t:date", NS) if edition is not None else None
+    ref = next((x for x in scan.iterfind("t:ref", NS) if x.get("type") != "IIIF"), None) if scan is not None else None
+    lieu = edition.find("t:pubPlace", NS) if edition is not None else None
     regs = root.findall(".//t:reg", NS)
-    pages = root.findall(".//t:body//t:pb", NS)
+    pages = [pb for pb in root.iterfind(".//t:body//t:pb", NS) if pb.get("type") != "duplicate"]
     # identifiant public (ustc-NNNN, eschato-NNNN) ; dans les TEI de travail du prototype, celui de la numérisation
     ident = (txt(".//t:publicationStmt/t:idno[@type='e-schato']") or txt(".//t:publicationStmt/t:idno[@type='local']")
              or chemin.name.split(".")[0])
     # dates de publication dans le corpus (revisionDesc, écrit par publier.py) : première, et dernière reprise
-    changes = [(c.get("when") or "", espace("".join(c.itertext())).strip()) for c in root.iterfind(".//t:revisionDesc/t:change", NS)]
+    changes = [(c.get("when") or "", mots(c)) for c in root.iterfind(".//t:revisionDesc/t:change", NS)]
     publie = next((w for w, t in changes if t.startswith("Publication")), "")
     repris = [w for w, t in changes if t.startswith("Republication") and w > publie]
+    correction = root.find(".//t:editorialDecl/t:correction", NS)
+    resp = {x.get(XML_ID) for x in root.iterfind(".//t:respStmt", NS)}
+    # relu automatiquement par Claude, pas encore contrôlé par une personne (respStmt de apply_norm.py)
+    relu_claude, norm_relue = "relecture-claude" in resp, "relecture-norm" in resp
+    transcription_relue = correction is not None and correction.get("status") == "high"
     return {
         "id": ident,
         "publie_le": publie,
         "maj_le": repris[-1] if repris else "",
-        "titre": txt(f"{bibl}/t:title") or txt(".//t:titleStmt/t:title") or ident,
+        "titre": dans(edition, "t:title") or txt(".//t:titleStmt/t:title") or ident,
         "annee": (date.get("when") if date is not None else "") or "",
-        "ustc": txt(f"{bibl}/t:idno[@type='USTC']"),
-        "source": espace(diffuseur.text or "").strip() if diffuseur is not None else "",
+        "date": mots(date),
+        "auteurs": [a for a in map(mots, root.iterfind(".//t:titleStmt/t:author", NS)) if a],
+        "imprimeur": dans(edition, "t:publisher"),
+        "lieu": mots(lieu) + (" ?" if lieu is not None and lieu.get("cert") else ""),
+        "etendue": dans(edition, "t:extent"),
+        "ustc": dans(edition, "t:idno[@type='USTC']"),
+        "oclc": dans(edition, "t:idno[@type='OCLC']"),
+        "exemplaire": ", ".join(filter(None, (dans(source, ".//t:msIdentifier/t:settlement"),
+                                              dans(source, ".//t:msIdentifier/t:repository"),
+                                              dans(source, ".//t:msIdentifier/t:idno[@type='cote']")))),
+        "source": dans(scan, "t:distributor"),
         "numerisation": ref.get("target") if ref is not None else "",
+        "reproductions": liens("reproductions"),
+        "repertoires": liens("repertoires"),
         "pages": len(pages),
         "segments": len(regs),
-        "norm_relue": any(r.get(XML_ID) == "relecture-norm" for r in root.iterfind(".//t:respStmt", NS)),
+        "norm_relue": norm_relue,
         "regs_relus": sum(1 for r in regs if r.get("resp") == "#relecture-norm"),
-        # relu automatiquement par Claude, pas encore contrôlé par une personne (respStmt de apply_norm.py)
-        "relu_claude": any(r.get(XML_ID) == "relecture-claude" for r in root.iterfind(".//t:respStmt", NS)),
+        "relu_claude": relu_claude,
+        "transcription_relue": transcription_relue,
+        # contrôlé par une personne : le texte et sa normalisation (oui), la transcription seulement (en partie), rien (non)
+        "controle": "non" if relu_claude and not transcription_relue else "en partie" if relu_claude or (transcription_relue and not norm_relue)
+                    else "oui" if norm_relue else "non",
     }
 
 
@@ -132,6 +171,8 @@ class Rendu:
         return EXPOSANT.sub(r"<sup>\1</sup>", esc(s))
 
     def page(self, pb, classe: str) -> str:
+        if pb.get("type") == "duplicate":  # page photographiée deux fois : une seule est montrée
+            return ""
         n = pb.get("n") or str(len(self.pages) + 1)
         if classe != "pb-norm":
             self.pages.append({"n": n, "img": iiif(pb.get("facs"), FAC_TAILLE), "grande": pb.get("facs") or ""})
@@ -153,7 +194,8 @@ class Rendu:
                 return " "
             if self.debut_bloc:
                 return ""
-            return '<br class="lb">'
+            # coupe : mot coupé sans tiret, à lire d'un seul tenant (recherche dans la page, texte.js)
+            return '<br class="lb coupe">' if el.get("break") == "no" else '<br class="lb">'
         if n == "pb":
             return self.page(el, "pb-orig" if mode == "orig" else "pb-bloc")
         if n == "milestone":
@@ -278,52 +320,60 @@ def recoller(texte: str) -> str:
     return re.sub(r"(?<=\S)-\s+", "-", re.sub(r"¬\s+", "", re.sub(r"(^|\s)„\s+", r"\1", texte)))
 
 
-def phrases(root) -> list[tuple[str, str, str]]:
-    """(xml:id, texte normalisé, texte diplomatique) de chaque segment, pour l'index de recherche.
+def phrases(root) -> list[tuple[str, str, str, str]]:
+    """(xml:id, page, texte normalisé, texte diplomatique) de chaque segment, pour l'index de recherche.
     Diplomatique : césures recollées (« fortifie¬ roit » → « fortifieroit »), pour qu'on puisse chercher le mot."""
-    out = []
-    for seg in root.iter(f"{TEI}seg"):
-        orig, reg = seg.find(f"{TEI}orig"), seg.find(f"{TEI}reg")
-        if orig is None or not seg.get(XML_ID):
+    out, page = [], ""
+    for el in root.iter(f"{TEI}pb", f"{TEI}seg"):
+        if el.tag == f"{TEI}pb":
+            page = page if el.get("type") == "duplicate" else el.get("n") or page
             continue
+        orig, reg = el.find(f"{TEI}orig"), el.find(f"{TEI}reg")
+        if orig is None or not el.get(XML_ID):
+            continue
+        # la phrase est à la page où elle commence ; un saut de page placé avant son premier mot compte
+        debut, tete = page, orig.text or ""
+        for c in orig:
+            if tete.strip() or (local(c) not in HORS_PHRASE and "".join(c.itertext()).strip()):
+                break
+            if local(c) == "pb" and c.get("type") != "duplicate":
+                debut = c.get("n") or debut
+            tete += c.tail or ""
         o = recoller(texte_de(orig))
         r = texte_de(reg) if reg is not None else o
-        out.append((seg.get(XML_ID), espace(r).strip(), espace(o).strip()))
+        out.append((el.get(XML_ID), debut, espace(r).strip(), espace(o).strip()))
     return out
 
 
-def plier(s: str) -> str:
-    """Forme de recherche, identique à plier() de static/recherche.js : minuscules, sans accents,
-    ſ = s, u = v, i = j, æ = ae, œ = oe. « Roy », « ROI » et « roy » se retrouvent."""
-    import unicodedata
-    out = []
-    for c in s.lower():
-        c = {"ſ": "s", "v": "u", "j": "i", "æ": "ae", "œ": "oe", "ẽ": "e", "ã": "a", "õ": "o"}.get(c, c)
-        out.append("".join(x for x in unicodedata.normalize("NFD", c) if not unicodedata.combining(x)))
-    return "".join(out)
-
-
-def ecrire_index(sortie: Path, entrees: list[dict]) -> None:
-    """static/recherche-index.js : un script plutôt qu'un JSON, pour que la recherche marche aussi
-    quand le site est ouvert en local (fetch est refusé sur file://)."""
-    livres = [{k: e[k] for k in ("corpus", "id", "titre", "annee")} for e in entrees]
-    segs = [[i, sid, r, o] for i, e in enumerate(entrees) for sid, r, o in e["phrases"]]
-    donnees = json.dumps({"livres": livres, "segs": segs}, ensure_ascii=False, separators=(",", ":"))
-    (sortie / "static" / "recherche-index.js").write_text(f"window.INDEX_RECHERCHE = {donnees};\n", encoding="utf-8")
-
-
 def page_recherche() -> str:
-    return """
+    def essai(q: str) -> str:
+        return f'<button type="button" class="mot" data-q="{esc(q)}">{esc(q)}</button>'
+    return f"""
 <section class="recherche">
   <h1>Rechercher</h1>
-  <form class="champ-recherche" role="search" onsubmit="return false">
-    <input type="search" id="q" placeholder="mot, ou « expression exacte » entre guillemets" autocomplete="off" autofocus>
+  <form class="champ-recherche" id="recherche" role="search">
+    <input type="search" id="q" aria-label="Mots à chercher dans tous les textes" placeholder="Un mot, plusieurs mots, « une expression »"
+      autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+    <button type="submit">Chercher</button>
   </form>
-  <p class="aide">On cherche à la fois dans le texte normalisé et dans le texte diplomatique, sans tenir compte
-  des majuscules, des accents ni des graphies anciennes : <em>roy</em> trouve aussi <em>Roi</em> et <em>ROY</em>,
-  <em>vniuersel</em> trouve <em>universel</em> (ſ = s, u = v, i = j). Plusieurs mots : les phrases qui les contiennent tous.</p>
+  <details class="options" id="options"><summary>Options</summary>
+    <div class="options-corps">
+      <label>Années <input type="number" id="de" min="1450" max="1700" placeholder="1560" aria-label="Première année"></label>
+      <label>à <input type="number" id="a" min="1450" max="1700" placeholder="1600" aria-label="Dernière année"></label>
+      <label>Dans <select id="dans"><option value="">les deux formes</option><option value="reg">le texte normalisé</option>
+        <option value="orig">le texte diplomatique</option></select></label>
+      <label>Trier par <select id="tri"><option value="">année</option><option value="nombre">nombre de phrases</option></select></label>
+      <label class="case"><input type="checkbox" id="debut"> Mots qui commencent ainsi</label>
+      <label class="case"><input type="checkbox" id="imprime"> Montrer les deux formes</label>
+    </div>
+  </details>
+  <p class="aide">Majuscules, accents et graphies anciennes ne comptent pas (ſ = s, u = v, i = j). Plusieurs mots : les phrases
+  qui les ont tous. Exemples : {essai("jugement")}, {essai("ire Dieu")}, {essai("« fin du monde »")}, {essai("prophet*")}.</p>
   <p id="bilan" class="bilan" aria-live="polite"></p>
+  <div id="aussi" class="aussi"></div>
   <div id="resultats"></div>
+  <button type="button" id="plus" class="plus" hidden></button>
+  <noscript><p>La recherche a besoin de JavaScript.</p></noscript>
 </section>"""
 
 
@@ -344,8 +394,8 @@ def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = ()
   <a class="marque" href="{racine}index.html"><span class="e">e-</span>schato</a>
   <nav>
     <a href="{racine}libelles/index.html">Libelles</a>
-    <a href="{racine}methode.html">Méthode</a>
     <a href="{racine}recherche.html">Rechercher</a>
+    <a href="{racine}methode.html">Méthode</a>
   </nav>
 </header>
 <main>
@@ -379,6 +429,10 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
 <section class="accroche">
   <h1><span class="e">e-</span>schato</h1>
   <p class="sous-titre">Eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle</p>
+  <form class="champ-recherche" action="recherche.html" role="search">
+    <input type="search" name="q" aria-label="Mots à chercher dans tous les textes" placeholder="Chercher un mot" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="submit">Chercher</button>
+  </form>
 </section>
 <section class="colonne">
   <p class="chapeau">e-schato étudie la manière dont la fin des temps et l'Apocalypse traversent les textes
@@ -394,36 +448,49 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
 
 def page_methode() -> str:
     etapes = [
-        ("Sources", "Les exemplaires sont repérés dans l'Universal Short Title Catalogue (USTC) et lus "
-                    "directement sur les serveurs IIIF des bibliothèques (Internet Archive, Bayerische Staatsbibliothek). "
-                    "Les images ne sont pas recopiées : le fac-similé affiché vient de la bibliothèque."),
+        ("Sources", "Les exemplaires sont repérés dans l'Universal Short Title Catalogue (USTC) et les catalogues des bibliothèques, "
+                    "puis lus directement sur leurs serveurs d'images. Les images ne sont pas recopiées : le fac-similé affiché "
+                    "vient de la bibliothèque."),
         ("Mise en page", "Les zones de chaque page (titre, texte, titre courant, signature, ornement…) sont "
                          "détectées par D-FINE, entraîné sur les classes SegmOnto du projet LADaS ; les lignes par kraken."),
         ("Reconnaissance du texte", "Le texte est lu par kraken avec le modèle CATMuS, qui garde les graphies "
                                     "anciennes (ſ, u/v, i/j, tildes). Les lettrines sont lues à part."),
-        ("Relecture de l'OCR", "Un modèle de langue local (Qwen3.5) signale les lignes probablement mal lues "
-                               "et propose une correction ; chaque proposition est acceptée, refusée ou corrigée à la main."),
+        ("Relecture de la transcription", "Un modèle de langue (Qwen3.5) signale les lignes probablement mal lues et propose une "
+                               "correction. Une personne tranche ; pour une partie des textes, c'est un autre modèle, Claude, "
+                               "qui relit les pages sur l'image."),
         ("Encodage TEI", "Les pages sont converties en TEI par LADAS2TEI, puis le texte est découpé en segments, "
                          "chacun sous deux formes : diplomatique (<orig>) et normalisée (<reg>)."),
-        ("Normalisation", "La forme normalisée est produite par FreEMnorm (modèle M2M100), puis relue : "
-                          "Qwen3.5 signale les segments douteux et chaque cas est tranché à la main."),
+        ("Normalisation", "La forme normalisée est produite par FreEMnorm (modèle M2M100) et comparée à celle que propose Qwen3.5. "
+                          "Les passages douteux sont tranchés par une personne ou relus par Claude."),
     ]
     items = "".join(f"<li><h3>{esc(t)}</h3><p>{esc(d)}</p></li>" for t, d in etapes)
     return f"""
 <section class="colonne">
   <h1>Méthode</h1>
-  <p class="chapeau">Les éditions sont produites par une chaîne de traitement locale, de l'image à la TEI.
-  Toutes les corrections sont validées par une personne : les modèles proposent, ils ne décident pas.</p>
+  <p class="chapeau">Les éditions sont produites par une chaîne de traitement, de l'image à la TEI. Des modèles
+  proposent le texte ; il est ensuite contrôlé par une personne, ou seulement relu par un modèle.</p>
   <ol class="etapes">{items}</ol>
+  <h2 class="rubrique">Ce qui est contrôlé</h2>
+  <p>La colonne « Contrôlé » du catalogue et la notice de chaque texte disent où il en est :</p>
+  <ul class="liste">
+    <li><b>oui</b> : une personne a tranché les doutes de la transcription et de la normalisation ;</li>
+    <li><b>en partie</b> : une personne a contrôlé la transcription, pas la normalisation ;</li>
+    <li><b>non</b> : le texte a été relu par des modèles seulement.</li>
+  </ul>
+  <h2 class="rubrique">La forme normalisée</h2>
+  <p>Elle rend le texte lisible aujourd'hui et permet d'y chercher un mot quelle que soit sa graphie. On ne change que
+  l'orthographe : aucun mot n'est ajouté, retiré ou remplacé, et la langue de l'époque reste ce qu'elle est. Les majuscules
+  sont celles de l'imprimé, sauf dans les noms de lieux, écrits comme aujourd'hui. Le latin suit l'usage scolaire : sans accents,
+  avec i et j, u et v distingués.</p>
   <h2 class="rubrique">Lire une édition</h2>
   <ul class="liste">
     <li><b>Normalisé</b> : orthographe modernisée, pour la lecture et la recherche.</li>
     <li><b>Diplomatique</b> : le texte tel qu'imprimé, avec ses fins de ligne, ses abréviations et ses graphies.</li>
     <li>Au survol d'un passage normalisé, la forme diplomatique s'affiche.</li>
-    <li>Les normalisations automatiques non relues peuvent être signalées (case « Signaler l'incertain »).</li>
+    <li>La case « Signaler l'incertain » marque les passages où les modèles ne sont pas d'accord.</li>
   </ul>
   <p>Les éditions (TEI et pages du site) sont publiées sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>.</p>
-  <p class="a-completer">Conventions de normalisation, liens vers les dépôts (chaîne, corpus, données d'entraînement) : à compléter.</p>
+  <p class="a-completer">Liens vers les dépôts (chaîne, corpus, données d'entraînement) : à compléter.</p>
 </section>"""
 
 
@@ -457,19 +524,31 @@ def totaux(livres: list[dict]) -> str:
     return f"{n(len(livres), 'document')} · {n(sum(m['pages'] for m in livres), 'page')}"
 
 
+# contrôle par une personne : classe du badge, explication
+ETATS = {
+    "oui": ("oui", "Transcription et normalisation contrôlées par une personne"),
+    "en partie": ("partie", "Transcription contrôlée par une personne ; normalisation relue par un modèle seulement"),
+    "non": ("non", "Relu par des modèles seulement, pas encore contrôlé par une personne"),
+}
+
+
+def ordre(m: dict) -> tuple[str, str]:
+    """Par année, les textes sans date à la fin, puis par titre."""
+    return str(m["annee"]) or "9999", m["titre"]
+
+
 def page_catalogue(nom: str, livres: list[dict]) -> str:
     conf = CORPUS[nom]
     lignes = []
-    for m in sorted(livres, key=lambda m: (str(m["annee"]), m["titre"])):
+    for m in sorted(livres, key=ordre):
         ustc = (f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">{esc(m["ustc"])}</a>'
-                if m["ustc"] else '<span class="vide" title="Pas de notice USTC dans la liste">—</span>')
-        etat = ('<span class="badge non" title="Transcription et normalisation relues automatiquement par Claude, pas encore toutes contrôlées">non</span>' if m["relu_claude"]
-                else '<span class="badge oui" title="Normalisation contrôlée à la main">oui</span>' if m["norm_relue"]
-                else '<span class="badge non" title="Normalisation automatique, pas encore contrôlée">non</span>')
+                if m["ustc"] else '<span class="vide" title="Pas de notice USTC connue">—</span>')
+        classe, info = ETATS[m["controle"]]
+        qui = " · ".join(filter(None, ["; ".join(m["auteurs"]), ", ".join(filter(None, (m["lieu"], m["imprimeur"].rstrip(" ."))))]))
         lignes.append(f"""<tr>
   <td class="num">{esc(m['annee'])}</td>
-  <td><a href="{esc(m['id'])}.html">{esc(m['titre'])}</a></td>
-  <td class="num">{ustc}</td><td class="num">{m['pages']}</td><td>{etat}</td>
+  <td><a href="{esc(m['id'])}.html">{esc(m['titre'])}</a>{f'<span class="qui">{esc(qui)}</span>' if qui else ''}</td>
+  <td class="num">{ustc}</td><td class="num">{m['pages']}</td><td><span class="badge {classe}" title="{info}">{m['controle']}</span></td>
   <td class="date" data-val="{esc(m['publie_le'])}"{f' title="mis à jour le {date_fr(m["maj_le"])}"' if m['maj_le'] else ''}>{date_fr(m['publie_le'])}</td></tr>""")
     return f"""
 <section class="large">
@@ -477,18 +556,43 @@ def page_catalogue(nom: str, livres: list[dict]) -> str:
   <h1>{esc(conf['titre'])}</h1>
   <p class="chapeau">{esc(conf['presentation'])}</p>
   <div class="filtre">
-    <input type="search" id="filtre" placeholder="Filtrer par titre, année, n° USTC…" autocomplete="off">
+    <input type="search" id="filtre" placeholder="Filtrer : titre, auteur, lieu, imprimeur, année, n° USTC" aria-label="Filtrer le catalogue" autocomplete="off" autocapitalize="off" spellcheck="false">
     <span id="compte" aria-live="polite">{totaux(livres)}</span>
   </div>
+  <p class="aide" id="ailleurs">Ce champ filtre les titres. Pour chercher dans les textes : <a href="../recherche.html">Rechercher</a>.</p>
   <table class="catalogue" id="catalogue">
     <thead><tr>
       <th data-tri="num" class="num">Année</th><th data-tri="txt">Titre</th>
-      <th data-tri="num" class="num">USTC</th><th data-tri="num" class="num">Pages</th><th data-tri="txt" title="Normalisation contrôlée à la main (et non seulement automatique)">Contrôlé</th>
+      <th data-tri="num" class="num">USTC</th><th data-tri="num" class="num">Pages</th><th data-tri="txt" title="Contrôlé par une personne : oui, en partie (la transcription), non">Contrôlé</th>
       <th data-tri="txt">Publication</th>
     </tr></thead>
     <tbody>{''.join(lignes)}</tbody>
   </table>
 </section>"""
+
+
+def notice(m: dict) -> str:
+    """Notice repliée : l'édition ancienne, l'exemplaire, les autres reproductions."""
+    def lien(url: str, texte: str) -> str:
+        return f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(texte)}</a>' if url.startswith(("https://", "http://")) else esc(texte)
+
+    def liste(entrees: list[dict]) -> str:
+        return "<br>".join(lien(e["url"], e["texte"]) + ("" if e["sur"] else " (à vérifier)") for e in entrees)
+    reperes = [lien(f"https://www.ustc.ac.uk/editions/{m['ustc']}", f"USTC {m['ustc']}") if m["ustc"] else "",
+               lien(f"https://search.worldcat.org/title/{m['oclc']}", f"WorldCat {m['oclc']}") if m["oclc"] else ""]
+    lignes = [
+        ("Auteur", "<br>".join(map(esc, m["auteurs"]))),
+        ("Adresse", esc(", ".join(filter(None, (m["lieu"], m["imprimeur"].rstrip(" ."), m["date"])))) if m["lieu"] or m["imprimeur"] else ""),
+        ("Description", esc(m["etendue"])),
+        ("Notices", " · ".join(filter(None, reperes))),
+        ("Exemplaire", esc(m["exemplaire"])),
+        ("Autres reproductions", liste(m["reproductions"])),
+        ("Répertoires", liste(m["repertoires"])),
+    ]
+    if not any(v for k, v in lignes if k != "Adresse"):  # fichier publié avant la notice détaillée : rien de plus que l'en-tête
+        return ""
+    return ('<details class="notice"><summary>Notice</summary><dl>'
+            + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in lignes if v) + "</dl></details>")
 
 
 def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
@@ -501,15 +605,14 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
     meta.append(f'<a href="tei/{esc(m["id"])}.xml" download>TEI</a>')
     if m["publie_le"]:
         meta.append(f"publié le {date_fr(m['publie_le'])}" + (f", mis à jour le {date_fr(m['maj_le'])}" if m["maj_le"] else ""))
-    relu = ("Document non contrôlé : transcription, mise en page et normalisation relues automatiquement (Claude), pas encore par une personne" if m["relu_claude"]
-            else "Normalisation relue" if m["norm_relue"]
-            else f"Normalisation automatique ({m['regs_relus']} segment{'s' if m['regs_relus'] > 1 else ''} relu{'s' if m['regs_relus'] > 1 else ''} sur {m['segments']})")
+    classe, info = ETATS[m["controle"]]
     return f"""
 <section class="texte">
   <nav class="fil"><a href="../index.html">Accueil</a> › <a href="index.html">{esc(conf['titre'])}</a></nav>
   <h1 class="titre-texte">{esc(m['titre'])}</h1>
   <p class="meta">{' · '.join(meta)}</p>
-  <p class="meta etat">{esc(relu)}</p>
+  <p class="meta etat"><span class="badge {classe}">Contrôlé : {m['controle']}</span> {info}</p>
+  {notice(m)}
   <div class="outils" role="toolbar">
     <div class="bascule" role="group" aria-label="Forme du texte">
       <button type="button" data-mode="reg" aria-pressed="true">Normalisé</button>
@@ -517,6 +620,13 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
     </div>
     <label class="case"><input type="checkbox" id="incertain"> Signaler l'incertain</label>
     <label class="case"><input type="checkbox" id="voir-fac" checked> Fac-similé</label>
+    <form class="ici" id="ici" role="search">
+      <input type="search" id="ici-q" placeholder="Chercher dans ce texte" aria-label="Chercher dans ce texte" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span id="ici-n" aria-live="polite"></span>
+      <button type="button" id="ici-prec" aria-label="Résultat précédent" hidden>↑</button>
+      <button type="submit" id="ici-suiv" aria-label="Résultat suivant" hidden>↓</button>
+      <a id="ici-tous" href="../recherche.html" hidden title="Chercher la même chose dans tous les textes">tous les textes</a>
+    </form>
   </div>
   <div class="lecture">
     <article class="edition mode-reg" id="edition">{corps}</article>
@@ -561,22 +671,22 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
             r = Rendu()
             corps = r.corps(root)
             (sortie / nom / f"{m['id']}.html").write_text(
-                gabarit(f"{m['titre']} — e-schato", "../", page_texte(nom, m, corps, r.pages), ("texte.js",), "page-texte"),
+                gabarit(f"{m['titre']} — e-schato", "../", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte"),
                 encoding="utf-8")
             shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
             livres.append(m)
             index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
-                          "phrases": phrases(root)})
+                          "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
         corpus[nom] = livres
         (sortie / nom / "index.html").write_text(
-            gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_catalogue(nom, livres), ("catalogue.js",)),
+            gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_catalogue(nom, livres), ("commun.js", "catalogue.js")),
             encoding="utf-8")
         print(f"{nom} : {len(livres)} textes")
     (sortie / "index.html").write_text(gabarit("e-schato", "", page_accueil(corpus), (), "page-accueil"), encoding="utf-8")
     (sortie / "methode.html").write_text(gabarit("Méthode — e-schato", "", page_methode()), encoding="utf-8")
-    ecrire_index(sortie, index)
+    index_recherche.ecrire(sortie / "static" / "recherche", sorted(index, key=ordre))
     (sortie / "recherche.html").write_text(
-        gabarit("Rechercher — e-schato", "", page_recherche(), ("recherche-index.js", "recherche.js"), "page-recherche"),
+        gabarit("Rechercher — e-schato", "", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche"),
         encoding="utf-8")
     (sortie / ".nojekyll").write_text("", encoding="utf-8")
     print(f"site écrit dans {sortie}")
