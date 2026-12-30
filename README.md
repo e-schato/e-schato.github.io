@@ -61,8 +61,8 @@ Le code de la Search Console se met dans la constante `GOOGLE`.
 
 ## Références bibliques
 
-`references.py` les repère dans la forme imprimée (« Matth. 24 », « 1. Cor. 6. v. 15 », « au septiesme chapitre d'Osee ») et ne garde que celles dont le chapitre existe.
-Les abréviations qui servent aussi au droit ou à l'histoire ne comptent que si le contexte est biblique. Les exemples de `tests/test_references.py` viennent des textes.
+Elles sont balisées dans la TEI (`<ref type="bible" cRef="Is 42">Eſaie 42.</ref>`), ce que l'en-tête de chaque texte explique (`<refsDecl>`).
+Le site lit ces balises : `references.py` traduit les sigles (`1Co 6,15` : 1 Corinthiens 6, 15) et `construire.py` compose la page Explorer.
 
 ## Recherche
 

@@ -17,8 +17,8 @@ TEI = """<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStm
 <publicationStmt><idno type="e-schato">ustc-12</idno></publicationStmt><sourceDesc><bibl type="edition"><title>Discours &amp; auis</title><pubPlace>Paris</pubPlace>
 <publisher>L. Rabier.</publisher><date when="1589">1589</date><idno type="USTC">12</idno></bibl></sourceDesc></fileDesc>
 <revisionDesc><change when="2026-12-30">Publication dans le corpus e-Schato</change></revisionDesc></teiHeader><text><body><pb n="3"/><div>
-<p><seg xml:id="s1"><orig>Le Seigneur dit au 24. chap. de S. Matth. qu'il viendra.</orig><reg>Le Seigneur dit au 24. chap. de S. Matth. qu'il viendra.</reg></seg></p>
-<note><p><seg xml:id="s2"><orig>Rom. 13.</orig><reg>Rom. 13.</reg></seg></p></note><note><p><seg xml:id="s3"><orig>Le Conte Mare.</orig><reg>Le Comte Mare.</reg></seg></p></note>
+<p><seg xml:id="s1"><orig>Le Seigneur dit au <ref type="bible" cRef="Mt 24">24. chap. de S. Matth.</ref> qu'il viendra.</orig><reg>Le Seigneur dit au 24. chap. de S. Matth. qu'il viendra.</reg></seg></p>
+<note><p><seg xml:id="s2"><orig><ref type="bible" cRef="Rm 13">Rom. 13.</ref></orig><reg>Rom. 13.</reg></seg></p></note><note><p><seg xml:id="s3"><orig>Le Conte Mare.</orig><reg>Le Comte Mare.</reg></seg></p></note>
 </div></body></text></TEI>"""
 
 
@@ -104,7 +104,7 @@ def test_page_explorer(site):
     assert 'id="Mt-24"' in b and 'id="Rm-13"' in b and "Conte" not in b
     assert 'href="corpus/ustc-12.html#s1"' in b and 'href="corpus/ustc-12.html#s2"' in b
     assert 'data-ou="marge"' in b and 'data-ou="texte"' in b and "p. 3" in b
-    assert "<mark>au 24. chap. de S. Matth</mark>" in b
+    assert "<mark>24. chap. de S. Matth.</mark>" in b
     # un onglet par Testament, la liste des livres à gauche : chaque lien mène à un bloc de la page (2026-12-30)
     assert 'href="#nouveau-testament"' in b and 'data-defaut="Mt"' in b
     assert all(f'id="{x}"' in b for x in re.findall(r'href="#([^"]+)"', b))

@@ -7,7 +7,7 @@ Un dossier de TEI contient des *.xml. Le site produit :
     index.html                 accueil
     methode.html               chaîne de traitement
     recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
-    explorer.html              références bibliques (references.py), figures et lexique des derniers temps (themes.py)
+    explorer.html              références bibliques (balises de la TEI, references.py), figures et lexique des derniers temps (themes.py)
     sitemap.xml, robots.txt    pour les moteurs de recherche, avec les données structurées de chaque page (referencement.py)
     corpus/index.html          catalogue
     corpus/<id>.html           édition : texte normalisé ou diplomatique, fac-similé IIIF
@@ -303,15 +303,17 @@ class Rendu:
 
 
 # --------------------------------------------------------------------------- recherche
+BORNES = "\ue000\ue001"  # signes qui ne sont dans aucun texte
 HORS_PHRASE = {"fw", "stamp", "note", "figure", "milestone"}  # titres courants, tampons… : pas dans la phrase
 
 
-def texte_de(el) -> str:
-    """Texte d'un <orig> ou <reg>, sans ce qui est posé au milieu de la phrase (titre courant, tampon)."""
+def texte_de(el, balise=None) -> str:
+    """Texte d'un <orig> ou <reg>, sans ce qui est posé au milieu de la phrase (titre courant, tampon). Le texte de la balise
+    donnée est mis entre BORNES."""
     morceaux = [el.text or ""]
     for c in el:
         if local(c) not in HORS_PHRASE:
-            morceaux.append(texte_de(c))
+            morceaux.append(f"{BORNES[0]}{texte_de(c)}{BORNES[1]}" if c is balise else texte_de(c, balise))
         # break="no" : mot coupé sans tiret par l'imprimeur (« ſem<lb break="no"/>blable »), à chercher d'un seul tenant
         morceaux.append(" " if local(c) in ("lb", "pb") and c.get("break") != "no" else "")
         morceaux.append(c.tail or "")
@@ -351,8 +353,9 @@ def phrases(root) -> list[tuple[str, str, str, str]]:
 
 
 def references_bibliques(root) -> list[dict]:
-    """Références bibliques d'un texte (references.py) : lieu, phrase, page, en marge ou non, et la phrase normalisée autour."""
-    blocs, page, courant = [], "", None
+    """Références bibliques d'un texte, lues dans ses balises <ref type="bible"> : lieu, phrase, page, en marge ou non, la phrase
+    normalisée autour et la place de la référence dans cet extrait."""
+    blocs, page, courant, suites = [], "", None, {}
     for el in root.iter(f"{TEI}pb", f"{TEI}seg"):
         if el.tag == f"{TEI}pb":
             page = page if el.get("type") == "duplicate" else el.get("n") or page
@@ -362,26 +365,33 @@ def references_bibliques(root) -> list[dict]:
             continue
         bloc = next((a for a in el.iterancestors() if local(a) in BLOCS or local(a) == "note"), None)
         if bloc is not courant or not blocs:
-            blocs.append((any(local(a) == "note" for a in el.iterancestors()), []))
+            blocs.append((any(local(a) == "note" for a in el.iterancestors()), [], []))
             courant = bloc
         o = espace(recoller(texte_de(orig))).strip()
-        blocs[-1][1].append((el.get(XML_ID), page, o, espace(texte_de(reg)).strip() if reg is not None else o))
+        _, segs, refs = blocs[-1]
+        segs.append((el.get(XML_ID), page, o, espace(texte_de(reg)).strip() if reg is not None else o))
+        for ref in orig.iter(f"{TEI}ref"):
+            if ref.get("type") != "bible":
+                continue
+            avant, dedans, _ = re.split(f"[{BORNES}]", espace(recoller(texte_de(orig, ref))).strip())
+            morceau = (len(segs) - 1, len(avant), len(avant) + len(dedans))
+            if ref.get("prev"):  # suite d'une référence commencée dans la phrase d'avant
+                suites[ref.get("prev")[1:]].append(morceau)
+                suites[ref.get(XML_ID)] = suites[ref.get("prev")[1:]]
+            else:
+                refs.append((references.lire(ref.get("cRef")), [morceau]))
+                suites[ref.get(XML_ID)] = refs[-1][1]
     out = []
-    trouvees = references.du_livre([(" ".join(x[2] for x in segs), note) for note, segs in blocs])
-    for (note, segs), refs in zip(blocs, trouvees):
-        for ref in refs:
-            fin, i = 0, 0
-            for i, x in enumerate(segs):  # phrase où la référence commence
-                fin += len(x[2]) + 1
-                if ref.debut < fin:
-                    break
-            sid, pg, _, _ = segs[i]
-            a = b = i  # phrases voisines du même paragraphe, tant que l'extrait est court
-            while sum(len(x[3]) for x in segs[a:b + 1]) < 160 and (a > 0 or b + 1 < len(segs)):
-                a, b = (a - 1, b) if a > 0 and (b + 1 == len(segs) or i - a <= b - i) else (a, b + 1)
-            imprime = " ".join(x[2] for x in segs)[ref.debut:ref.fin].strip()
+    for note, segs, refs in blocs:
+        for ref, morceaux in refs:
+            a, b = i, j = morceaux[0][0], morceaux[-1][0]
+            while sum(len(x[3]) for x in segs[a:b + 1]) < 160 and (a > 0 or b + 1 < len(segs)):  # phrases voisines du même paragraphe
+                a, b = (a - 1, b) if a > 0 and (b + 1 == len(segs) or i - a <= b - j) else (a, b + 1)
+            places = [(sum(len(x[3]) + 1 for x in segs[a:k]), *references.reporter(segs[k][2], segs[k][3], d, f)) for k, d, f in morceaux]
+            places = [(n + d, n + f) for n, d, f in places if f > d] or [(0, 0)]
             out.append({"livre": ref.livre, "lieu": ref.lieu, "chapitre": ref.chapitre, "verset": ref.verset, "partie": ref.partie, "marge": note,
-                        "id": sid, "page": pg, "extrait": " ".join(x[3] for x in segs[a:b + 1]), "imprime": imprime})
+                        "id": segs[i][0], "page": segs[i][1], "extrait": " ".join(x[3] for x in segs[a:b + 1]), "debut": places[0][0], "fin": places[-1][1],
+                        "imprime": " ".join(segs[k][2][d:f] for k, d, f in morceaux)})
     return out
 
 
@@ -398,25 +408,21 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
 <section class="colonne"><h1>Explorer</h1><p class="chapeau">Aucune référence biblique relevée pour l'instant.</p></section>"""
     plus_cites = Counter((c[2]["livre"], c[2]["partie"], c[2]["chapitre"]) for c in citations).most_common(12)
 
-    def marquer(extrait: str, ref: dict) -> str:
-        h = esc(extrait)
-        for x in references.trouver(extrait, ref["marge"], True):
-            if (x.livre, x.chapitre) == (ref["livre"], ref["chapitre"]):
-                return f"{esc(extrait[:x.debut])}<mark>{esc(extrait[x.debut:x.fin])}</mark>{esc(extrait[x.fin:])}"
-        return h
-
     def passage(c) -> str:
         nom, m, ref = c
-        if len(ref["extrait"]) > 420:  # phrase longue : autour de la référence
-            vus = [x for x in references.trouver(ref["extrait"], ref["marge"], True) if (x.livre, x.chapitre) == (ref["livre"], ref["chapitre"])]
-            a = max(0, (vus[0].debut if vus else 0) - 200)
-            a = ref["extrait"].rfind(" ", 0, a) + 1 if a else 0
-            b = ref["extrait"].find(" ", a + 400)
-            ref = {**ref, "extrait": ("… " if a else "") + ref["extrait"][a:b if b > 0 else None] + (" …" if b > 0 else "")}
+        x, d, f = ref["extrait"], ref["debut"], ref["fin"]
+        a, b = 0, len(x)
+        if len(x) > 420:  # phrase longue : autour de la référence
+            a = max(0, d - 200)
+            a = x.rfind(" ", 0, a) + 1 if a else 0
+            b = x.find(" ", max(a + 400, f))
+            b = b if b > 0 else len(x)
+        extrait = ("… " if a else "") + f"{esc(x[a:d])}<mark>{esc(x[d:f])}</mark>{esc(x[f:b])}" + (" …" if b < len(x) else "")
+        extrait = extrait.replace("<mark></mark>", "")
         verset = f"verset {ref['verset']} · " if ref["verset"] else ""
         ou = "en marge" if ref["marge"] else "dans le texte"
         return (f'<li data-annee="{esc(m["annee"])}" data-ou="{"marge" if ref["marge"] else "texte"}" data-t="{esc(m["id"])}">'
-                f'<a href="{nom}/{esc(m["id"])}.html#{quote(ref["id"])}">{marquer(ref["extrait"], ref)}</a>'
+                f'<a href="{nom}/{esc(m["id"])}.html#{quote(ref["id"])}">{extrait}</a>'
                 f'<span class="res-page">{verset}{esc(m["annee"] or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(ref["page"]) if ref["page"] else ""} · {ou}</span></li>')
 
     def livre(code: str) -> dict:
@@ -426,7 +432,7 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
             chapitres.setdefault((c[2]["partie"], c[2]["chapitre"]), []).append(c)
         aller = "".join(f'<a href="#{code}-{part}{n}">{f"{part[1:]} {ABREGES[part[0]]} " if part else ""}{n}</a>' for part, n in sorted(chapitres)) if len(chapitres) > 3 else ""
         corps = (f'<p class="chapitres">Chapitres {aller}</p>' if aller else "") + "".join(
-            f'<h4 id="{code}-{part}{n}">{esc(references.Ref(code, part, n, 0, 0, 0).lieu)} <span class="n">{len(l)}</span></h4><ol>'
+            f'<h4 id="{code}-{part}{n}">{esc(references.Ref(code, part, n, 0).lieu)} <span class="n">{len(l)}</span></h4><ol>'
             + "".join(passage(c) for c in sorted(l, key=lambda c: (str(c[1]["annee"]) or "9999", c[1]["titre"], c[2]["verset"]))) + "</ol>"
             for (part, n), l in sorted(chapitres.items()))
         return {"id": code, "nom": references.LIVRES[code][0], "n": len(cs), "compte": len(cs), "corps": corps,
@@ -436,7 +442,7 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
         l = [livre(c) for c in references.LIVRES if c in par_livre and references.LIVRES[c][1] == partie]
         if l:
             parties.append((ident, partie, onglets.liste_et_passages([("", l)], max(l, key=lambda x: x["n"])["id"])))
-    puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0, 0, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
+    puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
     qui = len({c[1]["id"] for c in citations})
     avant = f"""
   {onglets.encart(f'{compter(len(citations), "référence")} à la Bible avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.')}
