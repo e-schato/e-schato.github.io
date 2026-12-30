@@ -113,8 +113,6 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 .carte h3 { margin: 0 0 .15rem; font-size: 1.15rem; }
 .carte p { margin: 0 0 .3rem; font-size: .9rem; line-height: 1.4; }
 .carte-chiffres { font-family: var(--sans); font-size: .78rem !important; color: var(--rubrique); font-weight: 600; margin: 0 !important; }
-.carte.a-venir { opacity: .65; }
-.carte.a-venir .carte-chiffres { color: var(--encre-douce); }
 
 .presentation { padding-top: clamp(.8rem, 2.4vh, 1.6rem); border-top: 1px solid var(--filet); }
 .presentation .rubrique { margin: 0 0 .5rem; }
@@ -136,18 +134,28 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 /* --- page Explorer (onglets) -------------------------------------------- */
 .explorer h1 { margin: 1.4rem 0 .3rem; }
 .explorer .chapeau { margin: 0 0 .5rem; }
-.groupe-onglets > .chapeau { margin-top: .9rem; }
+/* ce que montre l'onglet et comment c'est relevé : à part du reste, en petit */
+.encart { margin: 0 0 1.2rem; padding: .4rem .9rem; border-left: 2px solid var(--filet); font-family: var(--sans); font-size: .82rem; line-height: 1.5; color: var(--encre-douce); max-width: 60rem; }
+.groupe-onglets > .encart { margin: 1rem 0 .7rem; }
 .explorer .aussi { margin: .4rem 0; }
-.onglets { display: flex; flex-wrap: wrap; gap: 0 1.8rem; margin: 1rem 0 0; border-bottom: 1px solid var(--filet); font-family: var(--sans); font-size: .92rem; }
-.onglets a { padding: .5rem 0; margin-bottom: -1px; color: var(--encre-douce); text-decoration: none; border-bottom: 3px solid transparent; }
-.onglets .groupe { align-self: center; font-size: .78rem; color: var(--encre-douce); }
-.onglets .groupe:not(:first-child) { margin-left: 1rem; padding-left: 1.8rem; border-left: 1px solid var(--filet); }
-.onglets a:hover { color: var(--rubrique); }
-.onglets a[aria-selected="true"] { color: var(--encre); font-weight: 600; border-bottom-color: var(--rubrique); }
-.onglet { padding-top: 1rem; scroll-margin-top: 5rem; }
+/* une ligne de boutons par groupe, l'onglet ouvert en rouge comme l'entrée choisie dans la liste ; la barre reste à l'écran quand on descend */
+.explorer { --barre: 9.6rem; }
+.onglets {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .4rem 1rem; align-items: center; margin: .6rem 0 0; padding: .6rem 0;
+  border-bottom: 1px solid var(--filet); background: var(--papier); font-family: var(--sans); font-size: .9rem;
+}
+.a-onglets .onglets { position: sticky; top: 3.7rem; z-index: 5; }
+.onglets .groupe { font-size: .85rem; line-height: 1.25; }
+.onglets .groupe i { font-family: var(--serif, inherit); font-weight: 600; }
+.onglets .groupe small { display: block; font-size: .74rem; color: var(--encre-douce); }
+.rangee { display: flex; flex-wrap: wrap; gap: .4rem; }
+.onglets a { padding: .25rem .8rem; border: 1px solid color-mix(in srgb, var(--encre) 28%, var(--filet)); border-radius: 4px; background: var(--papier-2); color: var(--encre); text-decoration: none; }
+.onglets a:hover { border-color: var(--rubrique); color: var(--rubrique); }
+.onglets a[aria-selected="true"] { background: var(--rubrique); border-color: var(--rubrique); color: var(--papier); font-weight: 600; }
+.onglet { padding-top: 1rem; scroll-margin-top: var(--barre); }
 .choisir { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 0 2.2rem; align-items: start; }
 .choix { list-style: none; margin: 0; padding: 0; }
-.a-onglets .choix { position: sticky; top: 4.4rem; max-height: calc(100vh - 5.2rem); overflow-y: auto; }
+.a-onglets .choix { position: sticky; top: var(--barre); max-height: calc(100vh - var(--barre) - .8rem); overflow-y: auto; }
 .choix .groupe { font-weight: 600; margin: .8rem 0 .15rem; padding-left: .5rem; }
 .choix .groupe:first-child { margin-top: 0; }
 .choix a {
@@ -163,11 +171,11 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 .choix a[aria-current] .barre { background: transparent; }
 .choix a[aria-current] .barre span { background: var(--papier); }
 .choix .compte { font-family: var(--sans); font-size: .8rem; text-align: right; font-variant-numeric: tabular-nums; }
-.volet { scroll-margin-top: 5rem; min-height: 60vh; }
+.volet { scroll-margin-top: var(--barre); min-height: 60vh; }
 .volet h3 { margin: 0 0 .5rem; font-size: 1.35rem; }
 .volet h3 .n, .volet h4 .n, .explorer .aussi .n { font-family: var(--sans); font-size: .78rem; font-weight: 400; color: var(--encre-douce); }
 .volet h3 .n { margin-left: .5rem; }
-.volet h4 { margin: 1.1rem 0 .3rem; font-size: 1rem; scroll-margin-top: 5rem; }
+.volet h4 { margin: 1.1rem 0 .3rem; font-size: 1rem; scroll-margin-top: var(--barre); }
 .chapitres { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .35rem; margin: 0 0 .6rem; font-family: var(--sans); font-size: .8rem; color: var(--encre-douce); }
 .chapitres a { padding: .02rem .45rem; border: 1px solid var(--filet); border-radius: 3px; text-decoration: none; color: var(--encre); }
 .chapitres a:hover { border-color: var(--rubrique); color: var(--rubrique); }
@@ -181,13 +189,10 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 [hidden] { display: none !important; }
 
 /* --- page Explorer : figures et lexique --------------------------------- */
-.explorer .avis { font-family: var(--sans); font-size: .85rem; border-left: 3px solid var(--rubrique); padding: .3rem .8rem; background: var(--papier-2); }
 .explorer .cherche, .explorer .formes { font-family: var(--sans); font-size: .82rem; color: var(--encre-douce); margin: 0 0 .4rem; max-width: 44rem; }
 .explorer .formes { margin-bottom: .9rem; }
 .explorer table { border-collapse: collapse; font-size: .9rem; }
 .explorer thead small, .croix small { display: block; font-family: var(--sans); font-size: .72rem; font-weight: 400; color: var(--encre-douce); }
-.explorer .cote { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
-.explorer .cote .aide { flex: 1 1 16rem; max-width: 24rem; }
 .croix th { font-weight: 400; text-align: left; padding: .5rem .9rem .5rem 0; max-width: 15rem; vertical-align: bottom; }
 .croix td { border: 1px solid var(--filet); padding: .7rem 1.2rem; text-align: center; }
 .croix thead td { border: 0; }
@@ -448,7 +453,11 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
   .notice dd { margin-bottom: .5rem; }
 }
 @media (max-width: 820px) {  /* la liste sur deux colonnes, les passages dessous */
-  .onglets .groupe:not(:first-child) { flex-basis: 100%; margin: .6rem 0 0; padding: 0; border: 0; }
+  .explorer { --barre: 6rem; }
+  .onglets { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .a-onglets .onglets { position: static; }
+  .onglets .groupe small { display: inline; margin-left: .3rem; }
+  .onglets .rangee:not(:last-child) { margin-bottom: .4rem; }
   .choisir { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
   .a-onglets .choix { position: static; max-height: none; overflow: visible; }
   .choix { columns: 2; column-gap: .8rem; }
@@ -456,5 +465,4 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
   .choix .groupe { break-after: avoid; }
   .choix a { grid-template-columns: minmax(0, 1fr) auto; }
   .choix .barre { display: none; }
-  .volet, .volet h4 { scroll-margin-top: 6rem; }
 }

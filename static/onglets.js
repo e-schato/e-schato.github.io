@@ -21,8 +21,13 @@
       const etroit = matchMedia("(max-width: 820px)").matches;
       if (el !== volet) el.scrollIntoView({ block: "start" });          // un chapitre
       else if (defiler && etroit) volet.scrollIntoView({ block: "start" });  // la liste est au-dessus des passages
-      else if (defiler) { const y = panneau.getBoundingClientRect().top; if (y < 0) scrollTo(0, scrollY + barre.parentNode.getBoundingClientRect().top + barre.offsetTop - 70); }
-    }
+      else if (defiler) remonter(panneau);
+    } else if (defiler) remonter(panneau);
+  }
+  // les onglets restent en haut de l'écran : si l'on était plus bas, le début du panneau vient juste dessous
+  function remonter(panneau) {
+    const debut = panneau.closest(".groupe-onglets").getBoundingClientRect().top, bas = barre.getBoundingClientRect().bottom;
+    if (debut < bas) scrollTo(0, scrollY + debut - (getComputedStyle(barre).position === "sticky" ? barre.offsetHeight + parseFloat(getComputedStyle(barre).top) : 70));
   }
   document.querySelectorAll(".choisir").forEach(z => choisir(z, document.getElementById(z.dataset.defaut)));
   document.addEventListener("click", e => {

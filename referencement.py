@@ -15,7 +15,7 @@ GOOGLE = "f9lUiUtedq0p8vJqmrOGc-hzUxlvJsb23fXDg3KVYHs"
 
 LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 DESCRIPTION = ("Que signifie «eschatologie» pour les hommes et les femmes du XVIe siècle? Éditions numériques, analyses et données ouvertes "
-               "d'imprimés publiés en France pendant les guerres de Religion, libelles puis sermons.")
+               "d'imprimés publiés en France pendant les guerres de Religion.")
 EQUIPE = [{"@type": "Person", "name": "Simon Gabay", "@id": "https://orcid.org/0000-0001-9094-4475", "url": "https://gabays.github.io/",
            "affiliation": {"@type": "CollegeOrUniversity", "name": "Université de Genève"}},
           {"@type": "Person", "name": "Lorenzo Comensoli Antonini", "@id": "https://orcid.org/0000-0003-1602-4042",
@@ -25,11 +25,11 @@ INSTITUTIONS = [("unige", "Université de Genève", "https://www.unige.ch/"), ("
 
 # Dépôts de données : nom, dépôt GitHub, ce qu'il contient (sur la page Méthode et dans les données structurées)
 DEPOTS = [
-    {"nom": "Corpus des libelles", "depot": "corpus-libelles", "format": "application/tei+xml", "langues": ["frm", "fr", "la"],
-     "texte": "Éditions TEI des libelles, chaque phrase sous deux formes : diplomatique et normalisée.",
-     "description": "Libelles imprimés en France pendant les guerres de Religion (seconde moitié du XVIe siècle), transcrits, encodés en XML-TEI et normalisés : "
+    {"nom": "Corpus", "depot": "corpus-libelles", "format": "application/tei+xml", "langues": ["frm", "fr", "la"],
+     "texte": "Éditions TEI de tous les textes, chaque phrase sous deux formes : diplomatique et normalisée.",
+     "description": "Imprimés publiés en France pendant les guerres de Religion (seconde moitié du XVIe siècle), transcrits, encodés en XML-TEI et normalisés : "
                     "chaque phrase est donnée telle qu'imprimée et en orthographe moderne, avec un lien vers l'image de la page.",
-     "mots": ["XVIe siècle", "libelles", "guerres de Religion", "eschatologie", "TEI", "édition numérique", "moyen français"]},
+     "mots": ["XVIe siècle", "imprimés", "guerres de Religion", "eschatologie", "TEI", "édition numérique", "moyen français"]},
     {"nom": "ESCHATO-FR-PRINT-16", "depot": "ESCHATO-FR-PRINT-16", "format": "application/xml", "langues": ["frm", "la"],
      "texte": "Pages d'entraînement pour la reconnaissance de texte et l'analyse de mise en page : images, ALTO et METS.",
      "description": "Données d'entraînement pour la reconnaissance de texte (OCR/HTR) et l'analyse de mise en page d'imprimés français du XVIe siècle : images de "
@@ -37,7 +37,7 @@ DEPOTS = [
      "mots": ["OCR", "HTR", "ground truth", "ALTO", "SegmOnto", "LADaS", "imprimés du XVIe siècle", "HTR-United"]},
     {"nom": "ESCHATO-FR-NORM-16", "depot": "ESCHATO-FR-NORM-16", "format": "text/tab-separated-values", "langues": ["frm", "fr", "la"],
      "texte": "Phrases imprimées et leur version en orthographe moderne, tranchées par une personne.",
-     "description": "Corpus parallèle pour la normalisation orthographique du français du XVIe siècle : phrases de libelles telles qu'imprimées et leur version en "
+     "description": "Corpus parallèle pour la normalisation orthographique du français du XVIe siècle : phrases d'imprimés telles qu'imprimées et leur version en "
                     "orthographe moderne, contrôlée par une personne, au format de FreEMnorm.",
      "mots": ["normalisation", "corpus parallèle", "français du XVIe siècle", "FreEMnorm", "moyen français"]},
 ]
@@ -53,7 +53,7 @@ def _script(graphe) -> str:
 
 
 def tete(titre: str, page: str, description: str = "", donnees=None) -> str:
-    """Balises de l'en-tête d'une page. page : son adresse depuis la racine du site (« libelles/ustc-3853.html »)."""
+    """Balises de l'en-tête d'une page. page : son adresse depuis la racine du site (« corpus/ustc-3853.html »)."""
     url = SITE + ("" if page == "index.html" else page.removesuffix("index.html"))
     d = esc(description or DESCRIPTION)
     lignes = [
@@ -91,9 +91,9 @@ def accueil(annees: tuple[int, int] | None = None, maj: str = "") -> dict:
     site = {"@type": "WebSite", "@id": f"{SITE}#site", "url": SITE, "name": PROJET, "alternateName": TITRE, "inLanguage": "fr", "publisher": {"@id": f"{SITE}#project"},
             "potentialAction": {"@type": "SearchAction", "target": {"@type": "EntryPoint", "urlTemplate": SITE + "recherche.html?q={search_term_string}"},
                                 "query-input": "required name=search_term_string"}}
-    libelles = "corpus-libelles"
+    corpus = DEPOTS[0]
     return {"@context": "https://schema.org", "@graph": [_projet(), site]
-            + [_depot(d, annees if d["depot"] == libelles else None, maj if d["depot"] == libelles else "") for d in DEPOTS]}
+            + [_depot(d, annees if d is corpus else None, maj if d is corpus else "") for d in DEPOTS]}
 
 
 def texte(nom: str, m: dict) -> dict:

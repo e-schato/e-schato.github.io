@@ -44,7 +44,7 @@ def test_onglets(tmp_path):
     from test_accueil_et_referencement import TEI
     (tmp_path / "tei").mkdir()
     (tmp_path / "tei" / "ustc-12.xml").write_text(TEI.replace("qu'il viendra.</reg>", "qu'aux derniers temps viendra l'Antéchrist, et Daniel.</reg>"), encoding="utf-8")
-    construire.construire({"libelles": tmp_path / "tei"}, tmp_path / "s")
+    construire.construire([tmp_path / "tei"], tmp_path / "s")
     h = (tmp_path / "s" / "explorer.html").read_text(encoding="utf-8")
     for i in ("nouveau-testament", "lexique", "figures", "dimensions", "temps", "textes"):
         assert f'href="#{i}"' in h and f'class="onglet" role="tabpanel" id="{i}"' in h

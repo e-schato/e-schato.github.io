@@ -1,6 +1,6 @@
 """Page Explorer : le lexique des derniers temps et les figures bibliques, relevés dans le texte normalisé.
 
-Listes à l'essai (2026-12-30), proposées par Claude et à relire par l'équipe : c'est ici qu'on les change.
+Listes proposées par Claude le 2026-12-30, à relire par l'équipe : c'est ici qu'on les change.
 
 THEMES suit la question du projet : la fin collective de l'histoire d'un côté, la mort et le salut de chacun de l'autre, et entre les deux les
 signes et les châtiments. Un thème est une suite d'expressions : (ce qui est affiché, motif), le motif étant cherché dans la forme pliée
@@ -119,7 +119,7 @@ def _extrait(x: dict) -> str:
 
 
 def groupes(relevees: list[tuple[str, dict, list[dict], int]], abreger) -> list[tuple]:
-    """Groupe d'onglets à l'essai (onglets.onglets). relevees : (corpus, métadonnées, passages, mots) de chaque texte."""
+    """Groupes d'onglets de plus (onglets.onglets) : les figures avec la Bible, puis la fin des temps. relevees : (corpus, métadonnées, passages, mots) de chaque texte."""
     par_cle: dict[str, list] = {}
     for nom, m, xs, _ in relevees:
         for x in xs:
@@ -176,22 +176,19 @@ def groupes(relevees: list[tuple[str, dict, list[dict], int]], abreger) -> list[
         for d, nom, m, c, mots in rang[:40])
     periodes_th = "".join(f'<th scope="col">{p}-{(p + 4) % 100:02d}<small>{len(par_periode[p])} textes</small></th>' for p in periodes)
     dimensions = f"""
-  <p>Les textes qui parlent de la fin de l'histoire sont-ils aussi ceux qui parlent de la mort et du salut de chacun?</p>
-  <div class="cote">
+  {onglets.encart(f"Les textes qui parlent de la fin de l'histoire sont-ils aussi ceux qui parlent de la mort et du salut de chacun? Un texte est compté dès qu'on y trouve "
+                  f"une expression de la liste, sur {n} textes. Un texte long a plus de chances d'en contenir : à lire avec l'onglet « Par texte ». Deux éditions d'un même texte comptent pour deux.")}
   <table class="croix"><thead><tr><td></td><th scope="col">parlent de la fin de chacun<br><small>mort chrétienne, enfer, salut</small></th><th scope="col">n'en parlent pas</th></tr></thead>
     <tbody><tr><th scope="row">parlent de la fin de tous<br><small>derniers temps, Jugement, Antéchrist, prophéties</small></th>{case(True, True)}{case(True, False)}</tr>
-    <tr><th scope="row">n'en parlent pas</th>{case(False, True)}{case(False, False)}</tr></tbody></table>
-  <p class="aide">Textes où l'on trouve au moins une expression de chaque liste, sur {n}. Un texte long a plus de chances d'en contenir : à lire avec l'onglet « Textes ». Deux éditions d'un même texte comptent pour deux.</p>
-  </div>"""
+    <tr><th scope="row">n'en parlent pas</th>{case(False, True)}{case(False, False)}</tr></tbody></table>"""
     temps = f"""
-  <p>Part des textes de chaque période où le thème paraît, en pour cent.</p>
+  {onglets.encart("Quand parle-t-on de chaque thème? Part des textes de chaque période où il paraît, en pour cent.")}
   <div class="defile"><table class="chaleur"><thead><tr><td></td>{periodes_th}</tr></thead><tbody>{chaleur}</tbody></table></div>"""
     textes = f"""
-  <p>Les textes où ces thèmes sont les plus denses : passages pour mille mots, dans les textes d'au moins 500 mots qui touchent à trois thèmes ou plus.</p>
+  {onglets.encart("Quels textes en parlent le plus? Nombre de passages pour mille mots, dans les textes d'au moins 500 mots qui touchent à trois thèmes ou plus.")}
   <div class="defile"><table class="profils"><thead><tr><td></td><th scope="col" class="dens"><span>pour mille mots</span></th>{entete}</tr></thead><tbody>{lignes}</tbody></table></div>"""
-    intro = "<p>À qui compare-t-on les princes, les hérétiques, les ligueurs? Les noms sont relevés partout, dans l'histoire sainte comme dans la polémique.</p>"
-    avant = """
-  <p class="chapeau">Où, quand et sous quelle forme les textes parlent-ils de la fin?</p>
-  <p class="avis">À l'essai : les mots cherchés sont encore à relire. Chaque thème dit lesquels il prend, et lesquels il laisse de côté.</p>"""
-    return [("À l'essai", [("figures", "Figures bibliques", intro + figures), ("lexique", "Lexique", lexique), ("dimensions", "Les deux dimensions", dimensions),
-                           ("temps", "Dans le temps", temps), ("textes", "Textes", textes)], avant, "")]
+    figures = onglets.encart("À qui compare-t-on les princes, les hérétiques, les ligueurs? Les noms sont relevés partout, dans l'histoire sainte comme dans la polémique.") + figures
+    lexique = onglets.encart("Avec quels mots les textes parlent-ils de la fin? Chaque thème dit les expressions cherchées, et celles qu'il laisse de côté.") + lexique
+    return [(onglets.FONTIUM, [("figures", "Figures bibliques", figures)], "", ""),
+            (onglets.ANALYTICUS, [("lexique", "Lexique", lexique), ("temps", "Évolution", temps), ("textes", "Par texte", textes),
+                                  ("dimensions", "Fin de tous, fin de chacun", dimensions)], "", "")]

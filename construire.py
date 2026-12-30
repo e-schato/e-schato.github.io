@@ -1,17 +1,17 @@
 """Construit le site e-Schato (HTML statique) à partir des TEI des corpus.
 
-    python construire.py                                   # corpus par défaut (voir CORPUS)
-    python construire.py --corpus libelles=../corpus-libelles/tei --sortie _site
+    python construire.py                                   # dépôts voisins (voir CORPUS)
+    python construire.py --tei ../corpus-libelles/tei --sortie _site
 
-Chaque corpus est un dossier de TEI (*.xml, ou <id>/<id>.tei.xml). Le site produit :
+Un dossier de TEI contient des *.xml. Le site produit :
     index.html                 accueil
     methode.html               chaîne de traitement
     recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
     explorer.html              références bibliques (references.py), figures et lexique des derniers temps (themes.py)
     sitemap.xml, robots.txt    pour les moteurs de recherche, avec les données structurées de chaque page (referencement.py)
-    <corpus>/index.html        catalogue
-    <corpus>/<id>.html         édition : texte normalisé ou diplomatique, fac-similé IIIF
-    <corpus>/tei/<id>.xml      TEI à télécharger
+    corpus/index.html          catalogue
+    corpus/<id>.html           édition : texte normalisé ou diplomatique, fac-similé IIIF
+    corpus/tei/<id>.xml        TEI à télécharger
 Tous les liens sont relatifs : le site marche aussi bien sur GitHub Pages qu'ouvert en local.
 Dépendances : lxml ; numpy et scipy pour les mots proches (voisins.py).
 """
@@ -43,25 +43,15 @@ TEI = "{http://www.tei-c.org/ns/1.0}"
 XML_ID = "{http://www.w3.org/XML/1998/namespace}id"
 NS = {"t": TEI[1:-1]}
 
-# Corpus connus : dossier de TEI par défaut (dépôt voisin), titre, présentation.
+# Un seul corpus : tous les textes, quel que soit leur genre, à l'adresse corpus/. Il peut venir de plusieurs dépôts voisins.
 CORPUS = {
-    "libelles": {
-        "dossier": ICI.parent / "corpus-libelles" / "tei",
-        "titre": "Libelles",
-        "menu": "Libelles",
-        "presentation": "Pièces d'actualité imprimées pendant les guerres de Religion : déclarations, "
-                        "arrêts, lettres, discours et pamphlets.",
-    },
-    "sermons": {
-        "dossier": ICI.parent / "corpus-sermons" / "tei",
-        "titre": "Sermons catholiques",
-        "menu": "Sermons",
-        "presentation": "Sermons de prédicateurs catholiques, en français et en latin, imprimés en France "
-                        "entre 1562 et 1595.",
-    },
+    "nom": "corpus",
+    "titre": "Corpus",
+    "dossiers": [ICI.parent / "corpus-libelles" / "tei", ICI.parent / "corpus-sermons" / "tei"],
+    "presentation": "Pièces d'actualité imprimées pendant les guerres de Religion : déclarations, arrêts, lettres, discours et pamphlets.",
 }
-# Prototype : tant que le dépôt du corpus est vide, on prend les TEI du dossier de travail.
-PROTOTYPE = {"libelles": ICI.parent / "travail" / "output"}
+ANCIENS = ("libelles", "sermons")  # adresses en ligne jusqu'au 2026-12-30 : elles mènent à corpus/
+LANGUES = {"frm": "français", "fr": "français", "la": "latin", "grc": "grec", "es": "espagnol", "it": "italien", "de": "allemand", "nl": "néerlandais", "en": "anglais"}
 
 MARQUE = '<span class="e">e-</span>Schato'
 LOGO_GITHUB = ('<svg class="github" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94'
@@ -91,7 +81,7 @@ def iiif(url: str, taille: str) -> str:
 
 # --------------------------------------------------------------------------- lecture des TEI
 def trouver_tei(dossier: Path) -> list[Path]:
-    return sorted(set(dossier.glob("*.xml")) | set(dossier.glob("*/*.tei.xml")))
+    return sorted(dossier.glob("*.xml"))
 
 
 def metadonnees(root, chemin: Path) -> dict:
@@ -124,9 +114,8 @@ def metadonnees(root, chemin: Path) -> dict:
     lieu = edition.find("t:pubPlace", NS) if edition is not None else None
     regs = root.findall(".//t:reg", NS)
     pages = [pb for pb in root.iterfind(".//t:body//t:pb", NS) if pb.get("type") != "duplicate"]
-    # identifiant public (ustc-NNNN, eschato-NNNN) ; dans les TEI de travail du prototype, celui de la numérisation
-    ident = (txt(".//t:publicationStmt/t:idno[@type='e-schato']") or txt(".//t:publicationStmt/t:idno[@type='local']")
-             or chemin.name.split(".")[0])
+    ident = txt(".//t:publicationStmt/t:idno[@type='e-schato']") or chemin.name.split(".")[0]  # identifiant public (ustc-NNNN, eschato-NNNN)
+    langues = [x.get("ident") for x in root.iterfind(".//t:langUsage/t:language", NS)] or ["frm"]
     # dates de publication dans le corpus (revisionDesc, écrit par publier.py) : première, et dernière reprise
     changes = [(c.get("when") or "", mots(c)) for c in root.iterfind(".//t:revisionDesc/t:change", NS)]
     publie = next((w for w, t in changes if t.startswith("Publication")), "")
@@ -155,7 +144,8 @@ def metadonnees(root, chemin: Path) -> dict:
         "reproductions": liens("reproductions"),
         "repertoires": liens("repertoires"),
         "pages": len(pages),
-        "langue": next((x.get("ident") for x in root.iterfind(".//t:langUsage/t:language", NS)), "frm"),
+        "langue": langues[0],
+        "langues": list(dict.fromkeys(LANGUES.get(l, l) for l in langues)),  # le français d'abord ; « fr » est celui de la normalisation
         "segments": len(regs),
         "norm_relue": norm_relue,
         "regs_relus": sum(1 for r in regs if r.get("resp") == "#relecture-norm"),
@@ -449,7 +439,7 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
     puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0, 0, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
     qui = len({c[1]["id"] for c in citations})
     avant = f"""
-  <p class="chapeau">{compter(len(citations), "référence")} à la Bible avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.</p>
+  {onglets.encart(f'{compter(len(citations), "référence")} à la Bible avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.')}
   <p class="aussi">Chapitres les plus cités : {puces}</p>
   <div class="filtre" id="filtres" hidden>
     <label>Années <input type="number" id="de" min="1450" max="1700" placeholder="1560" aria-label="Première année"></label>
@@ -465,16 +455,16 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
     return f"""
 <section class="large explorer" id="explorer">
   <h1>Explorer</h1>
-  {onglets.onglets([("Bible", parties, avant, apres), *autres])}
+  {onglets.onglets([(onglets.FONTIUM, parties, avant, apres), *autres])}
 </section>"""
 
 
-def page_deplacee(vers: str, titre: str) -> str:
-    """Ancienne adresse déjà en ligne : mène à la nouvelle, avec l'endroit demandé (#…)."""
+def page_deplacee(vers: str, titre: str, racine: str = "") -> str:
+    """Ancienne adresse déjà en ligne : mène à la nouvelle, avec l'endroit demandé (?…, #…). racine : chemin de l'ancienne page à la racine du site."""
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>{esc(titre)}</title><link rel="canonical" href="{ref_web.SITE}{vers}">
-<script>location.replace("{vers}" + location.hash)</script><meta http-equiv="refresh" content="0; url={vers}"></head>
-<body><p>Cette page est maintenant ici : <a href="{vers}">{esc(titre)}</a>.</p></body></html>
+<script>location.replace("{racine}{vers}" + location.search + location.hash)</script><meta http-equiv="refresh" content="0; url={racine}{vers}"></head>
+<body><p>Cette page est maintenant ici : <a href="{racine}{vers}">{esc(titre)}</a>.</p></body></html>
 """
 
 
@@ -521,10 +511,9 @@ def page_recherche() -> str:
 # --------------------------------------------------------------------------- gabarits
 def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = (), classe: str = "", ici: str = "", page: str = "index.html",
             description: str = "", donnees=None) -> str:
-    """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« libelles/index.html ») ; page : adresse de la page elle-même."""
+    """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« corpus/index.html ») ; page : adresse de la page elle-même."""
     js = "".join(f'<script src="{racine}static/{s}" defer></script>' for s in scripts)
-    menu = ([(f"{nom}/index.html", conf["menu"]) for nom, conf in CORPUS.items()]
-            + [("recherche.html", "Rechercher"), ("explorer.html", "Explorer"), ("methode.html", "Méthode")])
+    menu = [("corpus/index.html", CORPUS["titre"]), ("recherche.html", "Rechercher"), ("explorer.html", "Explorer"), ("methode.html", "Méthode")]
     liens = "\n    ".join(f"""<a href="{racine}{url}"{' aria-current="true"' if url == ici else ''}>{esc(nom)}</a>""" for url, nom in menu)
     return f"""<!DOCTYPE html>
 <html lang="fr">
@@ -585,20 +574,15 @@ def logos() -> str:
     return '<div class="logos">' + "".join(out) + "</div>"
 
 
-def page_accueil(corpus: dict[str, list[dict]]) -> str:
-    cartes = []
-    for nom, conf in CORPUS.items():
-        livres = corpus.get(nom, [])
-        if livres:
-            annees = sorted(int(m["annee"]) for m in livres if str(m["annee"]).isdigit())
-            span = f" · {annees[0]}–{annees[-1]}" if annees else ""
-            cartes.append(f"""<a class="carte" href="{nom}/index.html">
-  <h3>{esc(conf['titre'])}</h3><p>{esc(conf['presentation'])}</p>
-  <p class="carte-chiffres">{totaux(livres)}{span}</p></a>""")
-        else:
-            cartes.append(f"""<a class="carte a-venir" href="{nom}/index.html">
-  <h3>{esc(conf['titre'])}</h3><p>{esc(conf['presentation'])}</p>
-  <p class="carte-chiffres">À venir</p></a>""")
+def page_accueil(livres: list[dict], references: int) -> str:
+    """references : nombre de références bibliques relevées (page Explorer)."""
+    annees = sorted(int(m["annee"]) for m in livres if str(m["annee"]).isdigit())
+    cartes = [("corpus/index.html", CORPUS["titre"], CORPUS["presentation"], totaux(livres) + (f" · {annees[0]}–{annees[-1]}" if annees else "")),
+              ("explorer.html", "Explorer", "Les citations et les figures de la Bible, le vocabulaire de la fin des temps, avec les passages.",
+               compter(references, "référence") + " à la Bible")]
+    cartes = "".join(f"""<a class="carte" href="{url}">
+  <h3>{esc(titre)}</h3><p>{esc(texte)}</p>
+  <p class="carte-chiffres">{chiffres}</p></a>""" for url, titre, texte, chiffres in cartes)
     exemples = ", ".join(f'<a href="recherche.html?q={quote(q)}">{esc(q)}</a>' for q in ("jugement", "Antéchrist", "« fin du monde »"))
     return f"""
 <div class="moities">
@@ -612,8 +596,8 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
   <p class="aide">Par exemple : {exemples}.</p>
 </section>
 <section class="corpus">
-  <h2 class="rubrique">Corpus</h2>
-  <div class="cartes">{''.join(cartes)}</div>
+  <h2 class="rubrique">Parcourir</h2>
+  <div class="cartes">{cartes}</div>
 </section>
 </div>
 <section class="presentation">
@@ -673,17 +657,6 @@ def page_methode() -> str:
 </section>"""
 
 
-def page_a_venir(nom: str) -> str:
-    conf = CORPUS[nom]
-    return f"""
-<section class="colonne">
-  <nav class="fil"><a href="../index.html">Accueil</a> › {esc(conf['titre'])}</nav>
-  <h1>{esc(conf['titre'])}</h1>
-  <p class="chapeau">{esc(conf['presentation'])}</p>
-  <p>Les premières éditions seront publiées ici prochainement.</p>
-</section>"""
-
-
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
 
 
@@ -694,6 +667,11 @@ def date_fr(iso: str) -> str:
         return f"{int(j)} {MOIS[int(m) - 1]} {a}"
     except (ValueError, IndexError):
         return iso
+
+
+def date_courte(iso: str) -> str:
+    """2026-12-03 -> 03.12.2026 (tableau du corpus)."""
+    return ".".join(reversed(iso[:10].split("-")))
 
 
 def totaux(livres: list[dict]) -> str:
@@ -714,34 +692,36 @@ def ordre(m: dict) -> tuple[str, str]:
     return str(m["annee"]) or "9999", m["titre"]
 
 
-def page_catalogue(nom: str, livres: list[dict]) -> str:
-    conf = CORPUS[nom]
+def page_catalogue(livres: list[dict]) -> str:
+    conf = CORPUS
     lignes = []
     for m in sorted(livres, key=ordre):
         ustc = (f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">{esc(m["ustc"])}</a>'
                 if m["ustc"] else '<span class="vide" title="Pas de notice USTC connue">—</span>')
         classe, info = ETATS[m["controle"]]
-        qui = " · ".join(filter(None, ["; ".join(m["auteurs"]), ", ".join(filter(None, (m["lieu"], m["imprimeur"].rstrip(" ."))))]))
-        lignes.append(f"""<tr>
+        qui = " · ".join(filter(None, ["; ".join(m["auteurs"]), m["imprimeur"].rstrip(" .")]))
+        lignes.append(f"""<tr data-pages="{m['pages']}">
   <td class="num">{esc(m['annee'])}</td>
   <td><a href="{esc(m['id'])}.html">{esc(m['titre'])}</a>{f'<span class="qui">{esc(qui)}</span>' if qui else ''}</td>
+  <td>{esc(m['lieu']) or '<span class="vide" title="Lieu inconnu">—</span>'}</td><td>{esc(', '.join(m['langues']))}</td>
   <td class="num">{ustc}</td><td class="num">{m['pages']}</td><td><span class="badge {classe}" title="{info}">{m['controle']}</span></td>
-  <td class="date" data-val="{esc(m['publie_le'])}"{f' title="mis à jour le {date_fr(m["maj_le"])}"' if m['maj_le'] else ''}>{date_fr(m['publie_le'])}</td></tr>""")
+  <td class="date" data-val="{esc(m['publie_le'])}"{f' title="mis à jour le {date_fr(m["maj_le"])}"' if m['maj_le'] else ''}>{date_courte(m['publie_le'])}</td></tr>""")
     return f"""
 <section class="large">
   <nav class="fil"><a href="../index.html">Accueil</a> › {esc(conf['titre'])}</nav>
   <h1>{esc(conf['titre'])}</h1>
   <p class="chapeau">{esc(conf['presentation'])}</p>
   <div class="filtre">
-    <input type="search" id="filtre" placeholder="Filtrer : titre, auteur, lieu, imprimeur, année, n° USTC" aria-label="Filtrer le catalogue" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input type="search" id="filtre" placeholder="Filtrer : titre, lieu, langue, année…" aria-label="Filtrer le catalogue" autocomplete="off" autocapitalize="off" spellcheck="false">
     <span id="compte" aria-live="polite">{totaux(livres)}</span>
   </div>
-  <p class="aide" id="ailleurs">Ce champ filtre les titres. Pour chercher dans les textes : <a href="../recherche.html">Rechercher</a>.</p>
+  <p class="aide" id="ailleurs">Ce champ filtre la liste. Pour chercher dans les textes : <a href="../recherche.html">Rechercher</a>.</p>
   <table class="catalogue" id="catalogue">
     <thead><tr>
       <th data-tri="num" class="num">Année</th><th data-tri="txt">Titre</th>
+      <th data-tri="txt">Lieu</th><th data-tri="txt">Langue</th>
       <th data-tri="num" class="num">USTC</th><th data-tri="num" class="num">Pages</th><th data-tri="txt" title="Contrôlé par une personne : oui, en partie (la transcription), non">Contrôlé</th>
-      <th data-tri="txt">Publication</th>
+      <th data-tri="txt">Publié le</th>
     </tr></thead>
     <tbody>{''.join(lignes)}</tbody>
   </table>
@@ -760,20 +740,21 @@ def notice(m: dict) -> str:
     lignes = [
         ("Auteur", "<br>".join(map(esc, m["auteurs"]))),
         ("Adresse", esc(", ".join(filter(None, (m["lieu"], m["imprimeur"].rstrip(" ."), m["date"])))) if m["lieu"] or m["imprimeur"] else ""),
+        ("Langue", esc(", ".join(m["langues"]))),
         ("Description", esc(m["etendue"])),
         ("Notices", " · ".join(filter(None, reperes))),
         ("Exemplaire", esc(m["exemplaire"])),
         ("Autres reproductions", liste(m["reproductions"])),
         ("Répertoires", liste(m["repertoires"])),
     ]
-    if not any(v for k, v in lignes if k != "Adresse"):  # fichier publié avant la notice détaillée : rien de plus que l'en-tête
+    if not any(v for k, v in lignes if k not in ("Adresse", "Langue")):  # fichier publié avant la notice détaillée : rien de plus que l'en-tête
         return ""
     return ('<details class="notice"><summary>Notice</summary><dl>'
             + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in lignes if v) + "</dl></details>")
 
 
 def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
-    conf = CORPUS[nom]
+    conf = CORPUS
     meta = [esc(m["annee"])] if m["annee"] else []
     if m["ustc"]:
         meta.append(f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">USTC {esc(m["ustc"])}</a>')
@@ -824,11 +805,15 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------- construction
-def construire(sources: dict[str, Path], sortie: Path) -> None:
+def construire(sources: list[Path], sortie: Path) -> None:
+    """sources : dossiers de TEI, réunis en un seul corpus."""
+    fichiers = [f for d in sources for f in trouver_tei(d)]
+    if not fichiers:  # on ne remplace jamais un site par un site vide
+        sys.exit(f"aucune TEI dans {', '.join(map(str, sources)) or 'les dépôts voisins'}")
     if sortie.exists():
         shutil.rmtree(sortie)
     shutil.copytree(ICI / "static", sortie / "static", ignore=shutil.ignore_patterns(".*"))
-    corpus: dict[str, list[dict]] = {}
+    nom, catalogue, livres = CORPUS["nom"], f"{CORPUS['nom']}/index.html", []
     index: list[dict] = []
     citations: list[tuple[str, dict, dict]] = []
     relevees: list[tuple] = []
@@ -840,41 +825,34 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
         f.write_text(gabarit(titre, "../" * page.count("/"), contenu, scripts, classe, ici, page, description, donnees), encoding="utf-8")
         plan.append((page, maj))
 
-    for nom in CORPUS:  # tous les corpus du menu, même sans texte : le lien ne doit pas mener à une erreur 404
-        catalogue, titre = f"{nom}/index.html", f"{CORPUS[nom]['titre']} — {PROJET}"
-        fichiers = trouver_tei(sources[nom]) if nom in sources else []
-        if not fichiers:
-            if nom in sources:
-                print(f"{nom} : aucune TEI dans {sources[nom]}", file=sys.stderr)
-            ecrire(catalogue, titre, page_a_venir(nom), ici=catalogue, description=CORPUS[nom]["presentation"])
-            continue
-        (sortie / nom / "tei").mkdir(parents=True)
-        livres = []
-        for f in fichiers:
-            root = etree.parse(str(f)).getroot()
-            m = metadonnees(root, f)
-            r = Rendu()
-            corps = r.corps(root)
-            ecrire(f"{nom}/{m['id']}.html", f"{m['titre']} — {PROJET}", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", catalogue,
-                   m["maj_le"] or m["publie_le"], ref_web.description_texte(m), ref_web.texte(nom, m))
-            shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
-            livres.append(m)
-            index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
-                          "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
-            relevees.append((nom, m, *themes.relever(index[-1]["phrases"])))
-            citations += [(nom, m, c) for c in references_bibliques(root)]
-        corpus[nom] = livres
-        ecrire(catalogue, titre, page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", catalogue,
-               max((m["maj_le"] or m["publie_le"] for m in livres), default=""), CORPUS[nom]["presentation"])
-        print(f"{nom} : {len(livres)} textes")
-    tous = [m for l in corpus.values() for m in l]
-    maj = max((m["maj_le"] or m["publie_le"] for m in tous), default="")
-    annees = sorted(int(m["annee"]) for m in corpus.get("libelles", []) if str(m["annee"]).isdigit())
-    ecrire("index.html", TITRE, page_accueil(corpus), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
+    (sortie / nom / "tei").mkdir(parents=True)
+    for f in fichiers:
+        root = etree.parse(str(f)).getroot()
+        m = metadonnees(root, f)
+        r = Rendu()
+        corps = r.corps(root)
+        ecrire(f"{nom}/{m['id']}.html", f"{m['titre']} — {PROJET}", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", catalogue,
+               m["maj_le"] or m["publie_le"], ref_web.description_texte(m), ref_web.texte(nom, m))
+        shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
+        livres.append(m)
+        index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
+                      "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
+        relevees.append((nom, m, *themes.relever(index[-1]["phrases"])))
+        citations += [(nom, m, c) for c in references_bibliques(root)]
+    print(f"{len(livres)} textes")
+    maj = max((m["maj_le"] or m["publie_le"] for m in livres), default="")
+    ecrire(catalogue, f"{CORPUS['titre']} — {PROJET}", page_catalogue(livres), ("commun.js", "catalogue.js"), "", catalogue, maj, CORPUS["presentation"])
+    for ancien in ANCIENS:
+        (sortie / ancien).mkdir()
+        (sortie / ancien / "index.html").write_text(page_deplacee(catalogue, f"{CORPUS['titre']} — {PROJET}", "../"), encoding="utf-8")
+    for m in livres:
+        (sortie / ANCIENS[0] / f"{m['id']}.html").write_text(page_deplacee(f"{nom}/{m['id']}.html", m["titre"], "../"), encoding="utf-8")
+    annees = sorted(int(m["annee"]) for m in livres if str(m["annee"]).isdigit())
+    ecrire("index.html", TITRE, page_accueil(livres, len(citations)), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
     ecrire("methode.html", f"Méthode — {PROJET}", page_methode(), ici="methode.html",
            description="Comment les éditions sont faites, de l'image à la TEI : mise en page, reconnaissance du texte, relecture, normalisation. Données à télécharger.")
-    ecrire("explorer.html", f"Explorer — {PROJET}", page_explorer(citations, len(tous), themes.groupes(relevees, abreger) if tous else ()),
-           ("onglets.js", "bible.js"), "page-explorer", "explorer.html", maj, "Références bibliques, figures de la Bible et lexique de la fin des temps dans des libelles français du XVIe siècle, avec les passages.")
+    ecrire("explorer.html", f"Explorer — {PROJET}", page_explorer(citations, len(livres), themes.groupes(relevees, abreger)),
+           ("onglets.js", "bible.js"), "page-explorer", "explorer.html", maj, "Références bibliques, figures de la Bible et lexique de la fin des temps dans des imprimés français du XVIe siècle, avec les passages.")
     (sortie / "bible.html").write_text(page_deplacee("explorer.html", f"Explorer — {PROJET}"), encoding="utf-8")
     index.sort(key=ordre)
     index_recherche.ecrire(sortie / "static" / "recherche", index, voisins.calculer([[p[2] for p in t["phrases"]] for t in index]))
@@ -890,25 +868,10 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--corpus", action="append", default=[], metavar="NOM=DOSSIER",
-                    help="corpus à publier (répétable) ; par défaut, les dépôts voisins")
+    ap.add_argument("--tei", action="append", default=[], type=Path, metavar="DOSSIER", help="dossier de TEI (répétable) ; par défaut, les dépôts voisins")
     ap.add_argument("--sortie", type=Path, default=ICI / "_site")
     args = ap.parse_args()
-    sources = {}
-    for c in args.corpus:
-        nom, _, dossier = c.partition("=")
-        if nom not in CORPUS:
-            ap.error(f"corpus inconnu : {nom} (connus : {', '.join(CORPUS)})")
-        sources[nom] = Path(dossier)
-    if not sources:
-        for nom, conf in CORPUS.items():
-            if trouver_tei(conf["dossier"]):
-                sources[nom] = conf["dossier"]
-            elif nom in PROTOTYPE and trouver_tei(PROTOTYPE[nom]):
-                print(f"{nom} : dépôt du corpus vide, prototype construit avec les TEI de travail ({PROTOTYPE[nom]})",
-                      file=sys.stderr)
-                sources[nom] = PROTOTYPE[nom]
-    construire(sources, args.sortie)
+    construire(args.tei or [d for d in CORPUS["dossiers"] if d.is_dir()], args.sortie)
 
 
 if __name__ == "__main__":

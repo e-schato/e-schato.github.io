@@ -18,7 +18,7 @@
     for (const l of lignes) {
       const ok = mots.every(m => texte.get(l).includes(m));
       l.hidden = !ok;
-      if (ok) { n++; pages += parseInt(l.cells[3].textContent, 10) || 0; }
+      if (ok) { n++; pages += +l.dataset.pages || 0; }
     }
     compte.textContent = `${compter(n, "document")} · ${compter(pages, "page")}`;
     const q = filtre.value.trim();

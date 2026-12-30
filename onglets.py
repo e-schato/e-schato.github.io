@@ -9,11 +9,27 @@ def esc(s) -> str:
     return html.escape(str(s or ""), quote=True)
 
 
-def onglets(groupes: list[tuple[str, list[tuple[str, str, str]], str, str]]) -> str:
-    """groupes : (nom, onglets (identifiant, titre, contenu), avant, après). « avant » et « après » accompagnent tous les onglets du groupe ;
-    le nom du groupe n'est écrit que s'il y en a plusieurs."""
-    barre = "".join((f'<span class="groupe" role="presentation">{esc(g)}</span>' if len(groupes) > 1 else "")
-                    + "".join(f'<a role="tab" id="onglet-{i}" href="#{i}" aria-controls="{i}">{esc(t)}</a>' for i, t, _ in l) for g, l, _, _ in groupes)
+# Les deux lignes d'onglets : nom latin (choix de l'utilisateur, 2026-12-30), et ce qu'on y trouve, en français
+FONTIUM, ANALYTICUS = ("Index fontium", "la Bible"), ("Index analyticus", "la fin des temps")
+
+
+def encart(texte: str) -> str:
+    """Ce que montre un onglet et comment c'est relevé, en tête et en petit."""
+    return f'<p class="encart">{texte}</p>'
+
+
+def onglets(groupes: list[tuple[tuple[str, str], list[tuple[str, str, str]], str, str]]) -> str:
+    """groupes : ((nom, glose), onglets (identifiant, titre, contenu), avant, après). « avant » et « après » accompagnent les onglets du groupe ;
+    dans la barre, chaque nom a sa ligne, et deux groupes de même nom qui se suivent partagent la leur."""
+    rangees: list[tuple[tuple[str, str], str]] = []
+    for g, l, _, _ in groupes:
+        liens = "".join(f'<a role="tab" id="onglet-{i}" href="#{i}" aria-controls="{i}">{esc(t)}</a>' for i, t, _ in l)
+        if rangees and rangees[-1][0] == g:
+            rangees[-1] = (g, rangees[-1][1] + liens)
+        else:
+            rangees.append((g, liens))
+    barre = "".join(f'<span class="groupe" role="presentation"><i lang="la">{esc(nom)}</i> <small>{esc(glose)}</small></span><div class="rangee" role="presentation">{liens}</div>'
+                    for (nom, glose), liens in rangees)
     return f'<div class="onglets" role="tablist">{barre}</div>' + "".join(
         '<div class="groupe-onglets">' + avant + "".join(f'<section class="onglet" role="tabpanel" id="{i}" aria-labelledby="onglet-{i}">{c}</section>' for i, _, c in l)
         + apres + "</div>" for _, l, avant, apres in groupes)

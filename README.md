@@ -6,10 +6,10 @@ Le site est statique, sans framework : un script Python (`construire.py`) transf
 
 ## Pages
 
-- **Accueil** : la recherche dans tous les textes à gauche, les corpus à droite, puis la présentation du projet. Le menu suit `CORPUS` (en haut de `construire.py`) : un corpus encore vide y mène à une page « à venir ».
-- **Explorer** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre, un onglet par Testament (voir plus bas). Cinq autres onglets sont à l'essai : figures bibliques, lexique, les deux dimensions, dans le temps, textes. Les mots cherchés pour chaque thème sont dans `themes.py`, et la page les affiche.
+- **Accueil** : la recherche dans tous les textes à gauche, le corpus et l'exploration à droite, puis la présentation du projet.
+- **Explorer** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre, un onglet par Testament (voir plus bas), et les figures bibliques (« Index fontium »). Puis la fin des temps (« Index analyticus ») : lexique, évolution, par texte, fin de tous et fin de chacun. Les mots cherchés pour chaque thème sont dans `themes.py`, et la page les affiche.
 - **Méthode** : la chaîne de traitement, de l'image à la TEI, et les dépôts de données.
-- **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
+- **Corpus** : année, titre, auteur, imprimeur, lieu, langue, n° USTC, nombre de pages, contrôle (oui, en partie, non), date de publication. Le tableau se filtre et se trie.
 - **Édition** de chaque texte :
   - texte **normalisé** ou **diplomatique** ;
   - fac-similé IIIF chargé depuis la bibliothèque d'origine et synchronisé avec la lecture ;
@@ -21,18 +21,18 @@ Le site est statique, sans framework : un script Python (`construire.py`) transf
 
 ## Identifiants
 
-Chaque texte a un identifiant public, qui sert de nom à son fichier TEI et d'adresse à sa page : `ustc-<n°>` (notice de l'Universal Short Title Catalogue) ou, pour un texte absent de l'USTC, `eschato-<NNNN>`. Exemple : `libelles/ustc-10933.html`. Le bouton « Publier » du tableau de bord de la chaîne attribue l'identifiant, qui ne change plus ensuite. Le prototype construit avec les TEI de travail utilise encore les identifiants des numérisations (Internet Archive, BSB).
+Chaque texte a un identifiant public, qui sert de nom à son fichier TEI et d'adresse à sa page : `ustc-<n°>` (notice de l'Universal Short Title Catalogue) ou, pour un texte absent de l'USTC, `eschato-<NNNN>`. Exemple : `corpus/ustc-10933.html` (`libelles/` et `sermons/`, les adresses d'avant le 2026-12-30, y mènent). Le bouton « Publier » du tableau de bord de la chaîne attribue l'identifiant, qui ne change plus ensuite.
 
 ## Construire
 
 ```bash
 pip install -r requirements.txt
-python construire.py                                          # corpus des dépôts voisins (../corpus-libelles/tei)
-python construire.py --corpus libelles=chemin/vers/tei        # ou un dossier précis
+python construire.py                                          # TEI du dépôt voisin (../corpus-libelles/tei)
+python construire.py --tei chemin/vers/tei                     # ou un dossier précis
 python -m http.server 8770 --directory _site                  # puis http://localhost:8770
 ```
 
-Tant que le dépôt du corpus est vide, `construire.py` prend les TEI du dossier de travail (`../travail/output`) : c'est le prototype. Les TEI de travail contiennent encore des champs internes (note de l'Excel, lien de secours, « Document de travail non publié »). Un site construit ainsi ne doit pas être mis en ligne.
+Sans aucune TEI, `construire.py` s'arrête et garde le site déjà construit.
 
 ## Publication
 
@@ -40,11 +40,10 @@ Tant que le dépôt du corpus est vide, `construire.py` prend les TEI du dossier
 
 Pour l'activer, aller dans *Settings → Pages → Source* et choisir « GitHub Actions ». Un dépôt de corpus peut relancer la publication en envoyant un événement `repository_dispatch` de type `corpus-mis-a-jour`.
 
-## Ajouter un corpus
+## Ajouter des textes d'un autre dépôt
 
-1. Ajouter une entrée dans `CORPUS`, en haut de `construire.py` : dossier, titre, présentation.
-2. Ajouter une étape de récupération dans le workflow.
-3. Ajouter l'option `--corpus` correspondante.
+Tout est dans un seul corpus. Pour y joindre les TEI d'un autre dépôt, ajouter son dossier à `CORPUS["dossiers"]`, en haut de `construire.py`, et une étape
+de récupération dans le workflow.
 
 ## Licence
 

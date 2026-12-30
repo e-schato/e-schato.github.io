@@ -27,7 +27,7 @@ def site(tmp_path_factory):
     d = tmp_path_factory.mktemp("site")
     (d / "tei").mkdir()
     (d / "tei" / "ustc-12.xml").write_text(TEI, encoding="utf-8")
-    construire.construire({"libelles": d / "tei"}, d / "s")
+    construire.construire([d / "tei"], d / "s")
     return d / "s"
 
 
@@ -54,7 +54,7 @@ def test_github_et_institutions(site):
     assert 'src="static/logos/unige.png"' in a and (site / "static/logos/unige.png").exists()
     assert '<img src="static/logos/sns.png" alt="Scuola Normale Superiore">' in a and (site / "static/logos/sns.png").exists()
     assert re.search(r'sns\.png"\] \{[^}]*background: #', lire(site, "static/style.css"))  # logo blanc : invisible sans fond
-    assert 'href="https://github.com/e-schato"' in lire(site, "libelles/ustc-12.html")
+    assert 'href="https://github.com/e-schato"' in lire(site, "corpus/ustc-12.html")
 
 
 def test_donnees_structurees(site):
@@ -64,20 +64,21 @@ def test_donnees_structurees(site):
         assert d["name"] and 50 <= len(d["description"]) <= 5000 and d["license"] and len(d["creator"]) == 2
         assert d["url"].startswith("https://github.com/e-schato/") and d["distribution"][0]["contentUrl"].endswith("main.zip")
     assert g[2]["temporalCoverage"] == "1589/1589"
-    t = donnees(lire(site, "libelles/ustc-12.html"))
+    t = donnees(lire(site, "corpus/ustc-12.html"))
     assert (t["name"], t["identifier"], t["author"][0]["@type"]) == ("Discours & auis", "USTC 12", "Person")
 
 
 def test_plan_du_site_et_adresses(site):
     urls = re.findall("<loc>(.*?)</loc>", lire(site, "sitemap.xml"))
     pages = {str(p.relative_to(site)) for p in site.rglob("*.html")} - {"bible.html", "relecture/index.html"}  # ancienne adresse ; page provisoire
+    pages = {p for p in pages if not p.startswith(("libelles/", "sermons/"))}  # anciennes adresses
     assert {u.removeprefix(referencement.SITE) for u in urls} == {p.removesuffix("index.html") for p in pages}
     for p in pages:
         assert f'<link rel="canonical" href="{referencement.SITE}{p.removesuffix("index.html")}">' in lire(site, p)
         assert lire(site, p).count('<meta name="description"') == 1
     etree.fromstring(lire(site, "sitemap.xml").encode())
     assert "Sitemap: https://e-schato.github.io/sitemap.xml" in lire(site, "robots.txt")
-    assert 'content="Discours &amp; auis (Languet, Hubert). Paris, L. Rabier, 1589.' in lire(site, "libelles/ustc-12.html")
+    assert 'content="Discours &amp; auis (Languet, Hubert). Paris, L. Rabier, 1589.' in lire(site, "corpus/ustc-12.html")
 
 
 @pytest.mark.skipif(not (construire.ICI / "relecture").is_dir(), reason="page provisoire retirée")
@@ -101,14 +102,21 @@ def test_page_explorer(site):
     b = lire(site, "explorer.html")
     assert "2\u00a0références à la Bible avec leur chapitre, dans 1\u00a0texte sur 1." in b
     assert 'id="Mt-24"' in b and 'id="Rm-13"' in b and "Conte" not in b
-    assert 'href="libelles/ustc-12.html#s1"' in b and 'href="libelles/ustc-12.html#s2"' in b
+    assert 'href="corpus/ustc-12.html#s1"' in b and 'href="corpus/ustc-12.html#s2"' in b
     assert 'data-ou="marge"' in b and 'data-ou="texte"' in b and "p. 3" in b
     assert "<mark>au 24. chap. de S. Matth</mark>" in b
     # un onglet par Testament, la liste des livres à gauche : chaque lien mène à un bloc de la page (2026-12-30)
     assert 'href="#nouveau-testament"' in b and 'data-defaut="Mt"' in b
     assert all(f'id="{x}"' in b for x in re.findall(r'href="#([^"]+)"', b))
     assert "onglets.js" in b and (site / "static/onglets.js").exists()
-    assert "À l'essai" in html.unescape(b) and 'href="#lexique"' in b  # en ligne depuis le 2026-12-30, à la demande de l'utilisateur
+    # deux lignes d'onglets, chacune avec son nom ; plus de mention « à l'essai » (2026-12-30)
+    noms = re.findall(r'<span class="groupe" role="presentation"><i lang="la">([^<]+)</i> <small>([^<]+)</small></span><div class="rangee" role="presentation">(.*?)</div>', b)
+    assert [x[:2] for x in noms] == [("Index fontium", "la Bible"), ("Index analyticus", "la fin des temps")]  # noms latins, et leur sens en français
+    assert noms[0][2].endswith(">Figures bibliques</a>") and re.findall(r">([^<]+)</a>", noms[1][2]) == ["Lexique", "Évolution", "Par texte", "Fin de tous, fin de chacun"]
+    assert "essai" not in html.unescape(b).split("<main>")[1].lower()
+    # chaque onglet dit ce qu'il montre et comment, en tête, dans un encart
+    for i in ("figures", "lexique", "temps", "textes", "dimensions"):
+        assert re.search(rf'id="{i}" aria-labelledby="onglet-{i}">\s*<p class="encart">', b), i
 
 
 def test_bible_est_dans_explorer(site):
@@ -116,15 +124,15 @@ def test_bible_est_dans_explorer(site):
     menu = lire(site, "index.html").split("</header>")[0]
     assert 'href="explorer.html">Explorer</a>' in menu and "bible" not in menu.lower()
     b = lire(site, "bible.html")
-    assert 'location.replace("explorer.html" + location.hash)' in b and 'url=explorer.html"' in b
+    assert 'location.replace("explorer.html" + location.search + location.hash)' in b and 'url=explorer.html"' in b
     assert "bible.html" not in lire(site, "sitemap.xml")
 
 
 def test_groupes_d_onglets():
     import onglets
-    h = onglets.onglets([("Un", [("a", "A", "x")], "<p>avant</p>", ""), ("Deux", [("b", "B", "y")], "", "<p>après</p>")])
+    h = onglets.onglets([(("Un", "un"), [("a", "A", "x")], "<p>avant</p>", ""), (("Deux", "deux"), [("b", "B", "y")], "", "<p>après</p>")])
     assert h.count('class="groupe-onglets"') == 2 and h.index("avant") < h.index('id="a"') < h.index('id="b"') < h.index("après")
-    assert '<span class="groupe" role="presentation">Deux</span>' in h
+    assert '<i lang="la">Deux</i> <small>deux</small></span>' in h
 
 
 def test_accueil_en_trois_parties(site):

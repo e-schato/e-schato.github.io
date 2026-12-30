@@ -8,6 +8,8 @@ from pathlib import Path
 from lxml import etree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import re
+
 import construire  # noqa: E402
 from construire import Rendu  # noqa: E402
 
@@ -228,19 +230,45 @@ def test_page_en_double_montree_une_fois():
     assert [p["n"] for p in r.pages] == ["1"]
 
 
-def test_menu_et_accueil_montrent_tous_les_corpus(tmp_path):
-    """Le menu et l'accueil présentent chaque corpus, même encore vide, et aucun de leurs liens ne mène à une page absente."""
+def test_un_seul_corpus(tmp_path):
+    """Demande de Lorenzo, 2026-12-30 : libelles et sermons ne sont plus distingués. Un seul corpus au menu et à l'accueil, et les adresses déjà en ligne
+    (libelles/…, sermons/…) y mènent ; aucun lien de l'accueil ne mène à une page absente."""
     import re
-    from construire import CORPUS, construire
-    construire({}, tmp_path / "site")
-    accueil = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    from test_accueil_et_referencement import TEI as EXEMPLE
+    (tmp_path / "tei").mkdir()
+    (tmp_path / "tei" / "ustc-12.xml").write_text(EXEMPLE, encoding="utf-8")
+    s = tmp_path / "site"
+    construire.construire([tmp_path / "tei"], s)
+    accueil = (s / "index.html").read_text(encoding="utf-8")
     menu, corps = accueil.split("<nav>")[1].split("</nav>")
-    for nom, conf in CORPUS.items():
-        assert f'<a href="{nom}/index.html">{conf["menu"]}</a>' in menu
-        assert f'href="{nom}/index.html"' in corps
-        page = (tmp_path / "site" / nom / "index.html").read_text(encoding="utf-8")
-        assert f'<a href="../{nom}/index.html" aria-current="true">' in page and page.count("aria-current") == 1
-    for lien in re.findall(r'href="(?!https?:)([^"?]+)', accueil):
-        assert (tmp_path / "site" / lien).exists(), lien
-    # la recherche d'abord, les corpus à côté : les deux moitiés de l'accueil
+    assert re.findall(r'href="([^"]+)"[^>]*>([^<]+)</a>', menu)[:2] == [("corpus/index.html", "Corpus"), ("recherche.html", "Rechercher")]
+    assert "Libelles" not in menu and "Sermons" not in accueil and 'href="corpus/index.html"' in corps
+    page = (s / "corpus" / "index.html").read_text(encoding="utf-8")
+    assert '<a href="../corpus/index.html" aria-current="true">' in page and page.count("aria-current") == 1
+    for lien in re.findall(r'href="(?!https?:)([^"?#]+)', accueil):
+        assert (s / lien).exists(), lien
+    for ancien, nouveau in (("libelles/ustc-12.html", "corpus/ustc-12.html"), ("libelles/index.html", "corpus/index.html"), ("sermons/index.html", "corpus/index.html")):
+        assert f'location.replace("../{nouveau}" + location.search + location.hash)' in (s / ancien).read_text(encoding="utf-8")
+    plan = (s / "sitemap.xml").read_text(encoding="utf-8")
+    assert "corpus/ustc-12.html" in plan and "libelles" not in plan
     assert accueil.index('class="moities"') < accueil.index('class="accroche"') < accueil.index('class="corpus"') < accueil.index("presentation")
+
+
+def test_pas_de_site_vide(tmp_path):
+    """Un dépôt de textes introuvable ou vide n'efface pas le site déjà construit."""
+    import pytest
+    (tmp_path / "s").mkdir()
+    (tmp_path / "s" / "index.html").write_text("ancien", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        construire.construire([tmp_path / "rien"], tmp_path / "s")
+    assert (tmp_path / "s" / "index.html").read_text(encoding="utf-8") == "ancien"
+
+
+def test_tableau_du_corpus(tmp_path):
+    """Langue et lieu ont leur colonne ; la date est courte (JJ.MM.AAAA) et se trie dans l'ordre du calendrier."""
+    m = {k: "" for k in ("id", "ustc", "lieu", "imprimeur", "maj_le")} | {"titre": "T", "annee": "1563", "auteurs": [], "langues": ["français", "latin"], "pages": 12, "controle": "non",
+                                                                        "publie_le": "2026-12-03", "lieu": "Lyon"}
+    h = construire.page_catalogue([m])
+    tete = re.findall(r"<th [^>]*>([^<]+)</th>", h)
+    assert tete == ["Année", "Titre", "Lieu", "Langue", "USTC", "Pages", "Contrôlé", "Publié le"]
+    assert '<td>Lyon</td><td>français, latin</td>' in h and 'data-val="2026-12-03">03.12.2026</td>' in h and '<tr data-pages="12">' in h
