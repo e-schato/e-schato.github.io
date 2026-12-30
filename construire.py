@@ -123,6 +123,7 @@ def metadonnees(root, chemin: Path) -> dict:
     correction = root.find(".//t:editorialDecl/t:correction", NS)
     norm_relue = root.find(".//t:editorialDecl/t:normalization[@resp]", NS) is not None  # par une personne, d'un bout à l'autre
     transcription_relue = correction is not None and correction.get("status") == "high"
+    resume = root.find(".//t:profileDesc/t:abstract", NS)
     return {
         "id": ident,
         "publie_le": publie,
@@ -144,6 +145,8 @@ def metadonnees(root, chemin: Path) -> dict:
         "reproductions": liens("reproductions"),
         "repertoires": liens("repertoires"),
         "pages": len(pages),
+        "resume": mots(resume),
+        "resume_relu": resume is not None and resume.get("resp") is not None,  # par une personne
         "langue": langues[0],
         "langues": list(dict.fromkeys(LANGUES.get(l, l) for l in langues)),  # le français d'abord ; « fr » est celui de la normalisation
         "segments": len(regs),
@@ -734,8 +737,8 @@ def page_catalogue(livres: list[dict]) -> str:
 </section>"""
 
 
-def notice(m: dict) -> str:
-    """Notice repliée : l'édition ancienne, l'exemplaire, les autres reproductions."""
+def notice(m: dict, plan: list[tuple[str, str]] = ()) -> str:
+    """Notice repliée : l'édition ancienne, l'exemplaire, les autres reproductions, puis le résumé et le plan du texte."""
     def lien(url: str, texte: str) -> str:
         return f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(texte)}</a>' if url.startswith(("https://", "http://")) else esc(texte)
 
@@ -752,14 +755,63 @@ def notice(m: dict) -> str:
         ("Exemplaire", esc(m["exemplaire"])),
         ("Autres reproductions", liste(m["reproductions"])),
         ("Répertoires", liste(m["repertoires"])),
+        ("Résumé", resume(m)),
+        ("Plan", plan_replie(plan)),
     ]
     if not any(v for k, v in lignes if k not in ("Adresse", "Langue")):  # fichier publié avant la notice détaillée : rien de plus que l'en-tête
         return ""
     return ('<details class="notice"><summary>Notice</summary><dl>'
-            + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in lignes if v) + "</dl></details>")
+            + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in lignes if v) + "</dl></details>"
+            # écran large : la notice a sa place à droite du texte, donc ouverte ; ici plutôt que dans texte.js, pour que la page ne bouge pas en s'affichant
+            + '<script>if (matchMedia("(min-width: 1200px)").matches) document.querySelector(".notice").open = true;</script>')
 
 
-def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
+PRIVILEGE = re.compile(r"\W*(extrait|sommaire)\b.{0,12}\b(privil|permission)", re.I)  # ne compte pas pour juger si un plan est utile
+NUMERO = re.compile(r"(?:[IVXLCDM]+|\d+|[A-Z])[\s.,]*")  # titre qui n'est qu'un numéro d'article ou une lettre
+
+
+def plan_du_texte(root) -> list[tuple[str, str]]:
+    """(identifiant de la phrase, titre normalisé) de chaque titre de section, dans l'ordre. Des titres qui se suivent sans texte entre
+    eux (« Du Sage qui est sans œuvres. » puis « I. ») n'en font qu'un ; un titre réduit à un numéro prend les premiers mots du texte."""
+    body = root.find(".//t:body", NS)
+    plan: list[list[str]] = []
+    texte_depuis = True  # du texte a été lu depuis le dernier titre
+    for seg in body.iter(f"{TEI}seg") if body is not None else ():
+        reg = seg.find("t:reg", NS)
+        mots = espace("".join(reg.itertext())).strip() if reg is not None else ""
+        autour = {local(a) for a in seg.iterancestors()}
+        if not mots or autour & {"note", "figure"} or any(a.get("type") == "titlePage" for a in seg.iterancestors(f"{TEI}div")):
+            continue
+        if "head" in autour:
+            if texte_depuis:
+                plan.append([seg.get(XML_ID) or "", mots])
+            else:
+                plan[-1][1] += " " + mots
+            texte_depuis = False
+        elif not texte_depuis:
+            texte_depuis = True
+            if NUMERO.fullmatch(plan[-1][1]):
+                plan[-1][1] += " " + mots
+    return [(i, abreger(t, 110)) for i, t in plan if i]
+
+
+def resume(m: dict) -> str:
+    """Résumé (<abstract> de la TEI), avec sa réserve tant que personne ne l'a relu."""
+    if not m["resume"]:
+        return ""
+    texte = re.sub(r" (?=[»;:!?])|(?<=«) ", "\u00a0", m["resume"])  # pas de guillemet seul en bout de ligne
+    return esc(texte) + ("" if m["resume_relu"] else " <i>Résumé automatique, non relu.</i>")
+
+
+def plan_replie(plan: list[tuple[str, str]]) -> str:
+    """Titres de section, repliés, chacun menant à son passage."""
+    if sum(not PRIVILEGE.match(t) for _, t in plan) < 2:  # un seul titre, avec ou sans privilège : c'est celui du texte
+        return ""
+    return (f'<details class="plan"><summary>{len(plan)} titres</summary><ol>'
+            + "".join(f'<li><a href="#{esc(i)}">{esc(t)}</a></li>' for i, t in plan) + "</ol></details>")
+
+
+def page_texte(nom: str, m: dict, corps: str, pages: list[dict], plan: list[tuple[str, str]] = ()) -> str:
     conf = CORPUS
     meta = [esc(m["annee"])] if m["annee"] else []
     if m["ustc"]:
@@ -772,11 +824,14 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
     classe, info = ETATS[m["controle"]]
     return f"""
 <section class="texte">
+  <header class="tete">
   <nav class="fil"><a href="../index.html">Accueil</a> › <a href="index.html">{esc(conf['titre'])}</a></nav>
   <h1 class="titre-texte">{esc(m['titre'])}</h1>
   <p class="meta">{' · '.join(meta)}</p>
   <p class="meta etat"><span class="badge {classe}">Contrôlé : {m['controle']}</span> {info}</p>
-  {notice(m)}
+  </header>
+  {notice(m, plan)}
+  <div class="corps">
   <div class="outils" role="toolbar">
     <div class="bascule" role="group" aria-label="Forme du texte">
       <button type="button" data-mode="reg" aria-pressed="true">Normalisé</button>
@@ -786,14 +841,14 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
     <label class="case"><input type="checkbox" id="voir-fac" checked> Fac-similé</label>
     <form class="ici" id="ici" role="search">
       <input type="search" id="ici-q" placeholder="Chercher dans ce texte" aria-label="Chercher dans ce texte" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <span id="ici-n" aria-live="polite"></span>
+      <span class="ici-suite"><span id="ici-n" aria-live="polite"></span>
       <button type="button" id="ici-prec" aria-label="Résultat précédent" hidden>↑</button>
       <button type="submit" id="ici-suiv" aria-label="Résultat suivant" hidden>↓</button>
-      <a id="ici-tous" href="../recherche.html" hidden title="Chercher la même chose dans tous les textes">tous les textes</a>
+      <a id="ici-tous" href="../recherche.html" hidden title="Chercher la même chose dans tous les textes">tous les textes</a></span>
     </form>
   </div>
-  <div class="lecture">
     <article class="edition mode-reg" id="edition">{corps}</article>
+  </div>
     <aside class="facsimile" id="facsimile">
       <div class="fac-collant">
         <div class="fac-nav">
@@ -805,7 +860,6 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
         <p class="fac-source">Image : {esc(m['source'] or 'bibliothèque d’origine')} (IIIF)</p>
       </div>
     </aside>
-  </div>
   <script type="application/json" id="pages">{json.dumps(pages, ensure_ascii=False)}</script>
 </section>"""
 
@@ -837,7 +891,7 @@ def construire(sources: list[Path], sortie: Path) -> None:
         m = metadonnees(root, f)
         r = Rendu()
         corps = r.corps(root)
-        ecrire(f"{nom}/{m['id']}.html", f"{m['titre']} — {PROJET}", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", catalogue,
+        ecrire(f"{nom}/{m['id']}.html", f"{m['titre']} — {PROJET}", page_texte(nom, m, corps, r.pages, plan_du_texte(root)), ("commun.js", "texte.js"), "page-texte", catalogue,
                m["maj_le"] or m["publie_le"], ref_web.description_texte(m), ref_web.texte(nom, m))
         shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
         livres.append(m)

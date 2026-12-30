@@ -1,7 +1,7 @@
 // e-Schato — page d'un texte : bascule normalisé / diplomatique, fac-similé synchronisé, recherche dans la page.
 (function () {
   const edition = document.getElementById("edition");
-  const lecture = document.querySelector(".lecture");
+  const page = document.querySelector(".texte");
   const pages = JSON.parse(document.getElementById("pages").textContent || "[]");
   const img = document.getElementById("fac-img");
   const lien = document.getElementById("fac-lien");
@@ -35,7 +35,7 @@
   const etroit = window.matchMedia("(max-width: 900px)").matches;
   voirFac.checked = pages.length > 0 && (memo("fac") ?? (etroit ? "0" : "1")) === "1";
   voirFac.disabled = pages.length === 0;
-  const montrerFac = () => { lecture.classList.toggle("sans-fac", !voirFac.checked); memo("fac", voirFac.checked ? "1" : "0"); };
+  const montrerFac = () => { page.classList.toggle("sans-fac", !voirFac.checked); memo("fac", voirFac.checked ? "1" : "0"); };
   voirFac.addEventListener("change", () => { montrerFac(); suivre(); });
 
   img.addEventListener("load", () => img.classList.remove("charge"));

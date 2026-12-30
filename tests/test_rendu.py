@@ -272,3 +272,61 @@ def test_tableau_du_corpus(tmp_path):
     tete = re.findall(r"<th [^>]*>([^<]+)</th>", h)
     assert tete == ["Année", "Titre", "Lieu", "Langue", "USTC", "Pages", "Contrôlé", "Publié le"]
     assert '<td>Lyon</td><td>français, latin</td>' in h and 'data-val="2026-12-03">03.12.2026</td>' in h and '<tr data-pages="12">' in h
+
+
+# --- résumé et plan au-dessus du texte (demande du 2026-12-30)
+def seg(i, reg, balise="p"):
+    return f'<{balise}><seg xml:id="s{i}"><orig>x</orig><reg>{reg}</reg></seg></{balise}>'
+
+
+def plan(body: str):
+    return construire.plan_du_texte(ET.fromstring(f'<TEI xmlns="{TEI}"><text><body>{body}</body></text></TEI>'))
+
+
+def test_plan_titres_de_section():
+    assert plan(f'<div type="titlePage">{seg(0, "ÉDIT", "head")}</div><div>{seg(1, "ÉDIT DU ROI.", "head")}{seg(2, "Henri, par la grâce de Dieu.")}</div>'
+                f'<div>{seg(3, "EXTRAIT.", "head")}{seg(4, "Texte.")}</div>') == [("s1", "ÉDIT DU ROI."), ("s3", "EXTRAIT.")]
+
+
+def test_plan_numero_d_article_suivi_de_ses_premiers_mots():
+    # Édit de 1576 : soixante-trois titres « I. », « II. »… ne diraient rien
+    corps = f'<div>{seg(1, "I.", "head")}{seg(2, "Premièrement, que la mémoire")}{seg(3, "de toutes choses.")}</div>'
+    assert plan(corps) == [("s1", "I. Premièrement, que la mémoire")]
+
+
+def test_plan_titres_qui_se_suivent_reunis():
+    # Douze abus (1573) : « Du sage… » et « I. » sont deux lignes d'un même titre ; une manchette entre eux ne les sépare pas
+    corps = f'<div>{seg(1, "DU SAGE.", "head")}<note>{seg(9, "Matth.")}</note></div><div>{seg(2, "I.", "head")}{seg(3, "Premièrement,")}</div>'
+    assert plan(corps) == [("s1", "DU SAGE. I.")]
+
+
+def test_resume_et_plan_dans_la_notice():
+    """2026-12-30 : résumé puis plan, à la suite d'Exemplaire, Autres reproductions et Répertoires."""
+    m = {"resume": "Édit <du> roi.", "resume_relu": False}
+    h = construire.resume(m)
+    assert "Édit &lt;du&gt; roi." in h and "non relu" in h
+    assert "non relu" not in construire.resume({**m, "resume_relu": True})
+    assert construire.resume({"resume": "dit : « deux Religions ».", "resume_relu": True}) == "dit\u00a0: «\u00a0deux Religions\u00a0»."
+    assert construire.resume({"resume": "", "resume_relu": False}) == ""
+    assert 'href="#s2"' in construire.plan_replie([("s1", "I. Un"), ("s2", "II. Deux")])
+    assert construire.plan_replie([("s1", "Un seul titre")]) == ""
+    assert construire.plan_replie([("s1", "ÉDIT DU ROI"), ("s2", "¶ EXTRAIT DU Privilège.")]) == ""  # le privilège ne fait pas un plan
+    n = {**m, "auteurs": [], "langues": ["français"], "lieu": "", "imprimeur": "", "date": "", "etendue": "8 p.", "ustc": "", "oclc": "",
+         "exemplaire": "Paris, BnF", "reproductions": [{"texte": "Gallica", "url": "", "sur": True}], "repertoires": [{"texte": "Répertoire", "url": "", "sur": True}]}
+    rubriques = re.findall(r"<dt>(.*?)</dt>", construire.notice(n, [("s1", "I. Un"), ("s2", "II. Deux")]))
+    assert rubriques[-5:] == ["Exemplaire", "Autres reproductions", "Répertoires", "Résumé", "Plan"]
+    assert "Résumé" not in construire.notice({**n, "resume": ""}) and "Plan" not in construire.notice(n)
+
+
+def test_notice_a_droite_du_texte():
+    """2026-12-30 : notice ouverte dans la marge de droite, fac-similé dessous ; elle ne repousse pas le texte. La barre d'outils reste collée
+    en haut pendant la lecture : elle doit être dans le même bloc que le texte."""
+    m = {"id": "x", "titre": "T", "annee": "1573", "ustc": "", "oclc": "", "numerisation": "", "source": "", "publie_le": "", "maj_le": "", "controle": "non",
+         "auteurs": [], "langues": ["français"], "lieu": "", "imprimeur": "", "date": "", "etendue": "8 p.", "exemplaire": "", "reproductions": [],
+         "repertoires": [], "resume": "", "resume_relu": False}
+    page = ET.HTML(construire.page_texte("corpus", m, "<p>texte</p>", []))
+    section = page.find(".//section")
+    assert [e.get("class") for e in section if e.get("class")] == ["tete", "notice", "corps", "facsimile"]
+    corps = section.find("div[@class='corps']")
+    assert [e.get("class").split()[0] for e in corps] == ["outils", "edition"]
+    assert "min-content, .00001fr" in CSS  # sans « min-content », le fac-similé recouvre le bas de la notice

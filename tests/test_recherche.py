@@ -102,7 +102,7 @@ def test_page_recherche_et_lien_du_bandeau(tmp_path):
 def test_elements_de_la_recherche_dans_un_texte():
     import construire
     m = {k: "" for k in ("id", "titre", "annee", "ustc", "oclc", "numerisation", "source", "publie_le", "maj_le", "imprimeur", "lieu", "date",
-                         "etendue", "exemplaire")} | {"auteurs": [], "langues": ["français"], "reproductions": [], "repertoires": [], "controle": "non"}
+                         "etendue", "exemplaire", "resume")} | {"auteurs": [], "langues": ["français"], "reproductions": [], "repertoires": [], "controle": "non"}
     page = construire.page_texte("corpus", m, "", [])
     js = (RACINE / "static" / "texte.js").read_text(encoding="utf-8")
     for x in set(re.findall(r'getElementById\("([\w-]+)"\)', js)) | {f"ici-{k}" for k in ("q", "n", "prec", "suiv", "tous")}:

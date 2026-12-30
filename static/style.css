@@ -267,10 +267,10 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .titre-texte { font-size: clamp(1.4rem, 2.6vw, 2rem); max-width: 50rem; margin: .2rem 0 .6rem; }
 .meta { font-family: var(--sans); font-size: .82rem; color: var(--encre-douce); margin: .2rem 0; }
 .outils {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem;
   margin: 1.4rem 0 1.6rem; padding: .7rem 0; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet);
   font-family: var(--sans); font-size: .85rem;
-  position: sticky; top: 3.4rem; background: var(--papier); z-index: 5;
+  position: sticky; top: 4.1rem; background: var(--papier); z-index: 5;
 }
 .bascule { display: inline-flex; border: 1px solid var(--rubrique); border-radius: 4px; overflow: hidden; }
 .bascule button {
@@ -280,9 +280,14 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .case { display: inline-flex; align-items: center; gap: .35rem; color: var(--encre-douce); cursor: pointer; }
 .case input { accent-color: var(--rubrique); }
 
-.lecture { display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 1fr); gap: 3rem; align-items: start; }
-.lecture.sans-fac { grid-template-columns: minmax(0, 42rem); justify-content: center; }
-.lecture.sans-fac .facsimile { display: none; }
+/* deux colonnes : titre puis texte à gauche, notice puis fac-similé à droite. La notice peut dépasser le titre sans repousser le texte :
+   ce qui dépasse va à la 2e rangée, que le texte occupe aussi (part infime, sinon elle prendrait la hauteur du texte) */
+.texte { display: grid; grid-template-columns: minmax(0, 40rem) minmax(19rem, 1fr); grid-template-rows: auto minmax(min-content, .00001fr) minmax(min-content, 1fr); column-gap: 3rem; align-items: start; }
+.tete { grid-area: 1 / 1; }
+.texte > .notice { grid-area: 1 / 2 / span 2; }
+.corps { grid-area: 2 / 1 / span 2; min-width: 0; }
+.facsimile { grid-area: 3 / 2; }
+.texte.sans-fac .facsimile { display: none; }
 
 /* texte édité */
 .edition { font-size: 1.08rem; line-height: 1.75; hyphens: auto; }
@@ -336,7 +341,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .mode-reg .pb-orig, .mode-orig .pb-norm { display: none; }
 
 /* fac-similé */
-.facsimile { position: sticky; top: 7.6rem; }
+.facsimile { position: sticky; top: 4.8rem; margin-top: 1.4rem; }
 .fac-collant { display: flex; flex-direction: column; gap: .5rem; }
 .fac-nav { display: flex; align-items: center; justify-content: space-between; font-family: var(--sans); font-size: .82rem; color: var(--encre-douce); }
 .fac-nav button {
@@ -346,7 +351,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .fac-nav button:hover:not(:disabled) { border-color: var(--rubrique); color: var(--rubrique); }
 .fac-nav button:disabled { opacity: .35; cursor: default; }
 #fac-img {
-  display: block; width: 100%; max-height: calc(100vh - 12rem); object-fit: contain;
+  display: block; width: 100%; max-height: calc(100vh - 10rem); object-fit: contain;
   background: var(--papier-2); border: 1px solid var(--filet); border-radius: 4px;
   min-height: 20rem;
 }
@@ -354,8 +359,10 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .fac-source { font-family: var(--sans); font-size: .72rem; color: var(--encre-douce); margin: 0; text-align: center; }
 
 @media (max-width: 900px) {
-  .lecture { grid-template-columns: minmax(0, 1fr); }
-  .facsimile { position: static; order: -1; }
+  .texte { display: flex; flex-direction: column; align-items: stretch; }  /* titre, notice, barre d'outils, fac-similé, texte */
+  .corps { display: contents; }
+  .facsimile { position: static; order: 1; margin: 0 0 1.6rem; }
+  .edition { order: 2; }
   #fac-img { max-height: 60vh; min-height: 0; }
   .outils { top: 3.2rem; }
   .bandeau nav { gap: 1rem; }
@@ -366,7 +373,7 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 }
 @media print {
   .bandeau, .outils, .facsimile, .pied { display: none; }
-  .lecture { display: block; }
+  .texte { display: block; }
 }
 
 .styled { font-style: italic; }  /* MainZone-PStyled */
@@ -420,17 +427,32 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
 .seg.trouve { background: var(--trouve); transition: background 2s; }
 
 /* recherche dans un texte */
-.ici { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
-.ici input { font: inherit; width: 10rem; padding: .35rem .6rem; border: 1px solid var(--filet); border-radius: 4px; background: var(--papier); color: var(--encre); }
+.ici { display: inline-flex; position: relative; justify-content: flex-end; flex: 1 1 8rem; min-width: 8rem; }
+.ici-suite {  /* compte et flèches : sous la barre, pour qu'elle reste sur une ligne et que rien ne bouge quand on cherche */
+  position: absolute; top: calc(100% + .7rem); right: 0; display: flex; align-items: center; gap: .4rem; white-space: nowrap;
+  padding: .35rem .6rem; background: var(--papier); border: 1px solid var(--filet); border-top: 0; border-radius: 0 0 4px 4px;
+}
+.ici-suite:has(> #ici-n:empty) { display: none; }
+.ici input { font: inherit; flex: 0 1 10rem; width: 10rem; min-width: 0; padding: .35rem .6rem; border: 1px solid var(--filet); border-radius: 4px; background: var(--papier); color: var(--encre); }
 .ici button { font: inherit; width: 1.9rem; height: 1.9rem; border: 1px solid var(--filet); border-radius: 4px; background: transparent; color: var(--encre); cursor: pointer; }
 .ici [hidden] { display: none; }
 #ici-n { color: var(--encre-douce); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* notice */
-.notice { font-family: var(--sans); font-size: .82rem; margin: .5rem 0; max-width: 50rem; }
+.notice { font-family: var(--sans); font-size: .82rem; margin: .5rem 0; }
+@media (min-width: 901px) { .notice { margin-top: 1.6rem; } }  /* à hauteur du fil d'Ariane */
 .notice dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: .6rem 0; }
 .notice dt { color: var(--encre-douce); }
 .notice dd { margin: 0; }
+@media (min-width: 901px) and (max-width: 1350px) { .notice dl { grid-template-columns: fit-content(6.2rem) 1fr; } }
+
+/* plan du texte, à la fin de la notice, après le résumé */
+.notice .plan summary { color: var(--rubrique); }
+.plan ol { list-style: none; margin: .4rem 0 .2rem; padding: 0; max-height: 19rem; overflow-y: auto; }
+.plan li { padding: .12rem 0; }
+.plan a { color: var(--encre); text-decoration: none; }
+.plan a:hover { color: var(--rubrique); text-decoration: underline; }
+.head .seg { scroll-margin-top: 9rem; }  /* titre atteint depuis le plan : en haut, sous la barre d'outils */
 .catalogue .qui { display: block; font-family: var(--sans); font-size: .78rem; color: var(--encre-douce); }
 .badge.partie { background: color-mix(in srgb, var(--incertain) 45%, transparent); color: var(--encre); font-weight: 600; }
 
@@ -447,8 +469,9 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
   .bandeau { flex-wrap: wrap; gap: 0 1rem; padding-top: .5rem; padding-bottom: .5rem; }
   .bandeau nav { gap: .2rem .4rem; width: 100%; justify-content: space-between; flex-wrap: wrap; font-size: .8rem; }
   .outils { gap: .5rem 1rem; top: 4.7rem; }  /* sous le bandeau, qui passe sur deux lignes */
-  .ici { margin-left: 0; width: 100%; }
+  .ici { flex-basis: 100%; gap: .4rem; }
   .ici input { flex: 1; width: 4rem; min-width: 4rem; }
+  .ici-suite { position: static; padding: 0; border: 0; }
   .notice dl { grid-template-columns: 1fr; gap: 0; }
   .notice dd { margin-bottom: .5rem; }
 }
