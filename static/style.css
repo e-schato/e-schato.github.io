@@ -375,10 +375,14 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
 }
 @media (max-width: 640px) {
   .bandeau { flex-wrap: wrap; gap: 0 1rem; padding-top: .5rem; padding-bottom: .5rem; }
-  .bandeau nav { gap: 1.1rem; }
+  .bandeau nav { gap: .2rem .4rem; width: 100%; justify-content: space-between; flex-wrap: wrap; font-size: .8rem; }
   .outils { gap: .5rem 1rem; top: 4.7rem; }  /* sous le bandeau, qui passe sur deux lignes */
   .ici { margin-left: 0; width: 100%; }
   .ici input { flex: 1; width: 4rem; min-width: 4rem; }
   .notice dl { grid-template-columns: 1fr; gap: 0; }
   .notice dd { margin-bottom: .5rem; }
+}
+@media (max-width: 720px) {  /* le compte à côté du nom, la barre dessous */
+  .bible .livre-bible summary { grid-template-columns: 1fr auto; }
+  .bible .livre-bible .barre { grid-column: 1 / -1; order: 3; }
 }
