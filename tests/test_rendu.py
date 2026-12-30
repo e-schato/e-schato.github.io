@@ -53,11 +53,12 @@ def test_paragraphe_style_en_italique():
 
 
 def test_nom_du_projet():
-    # 2026-12-10 : projet renommé e-schato ; le logo écrit le nom en deux morceaux (« e- » + « schato »)
+    # 2026-12-30 : « e-Schato: Eschatologie dans les textes du XVIe siècle » ; le logo écrit le nom en deux morceaux
     from construire import gabarit
     h = gabarit("Essai", "", "<p>x</p>")
-    assert "scato" not in h.replace("schato", "")
-    assert h.count('<span class="e">e-</span>schato') == 2
+    assert h.count('<span class="e">e-</span>Schato') == 2
+    assert "présence de l'Apocalypse" not in h and "e-schato</" not in h
+    assert "</span>: Eschatologie dans les textes du XVIe siècle" in h
 
 
 # ---------------------------------------------------------------- recherche (2026-12-10)
@@ -243,4 +244,4 @@ def test_menu_et_accueil_montrent_tous_les_corpus(tmp_path):
     for lien in re.findall(r'href="(?!https?:)([^"?]+)', accueil):
         assert (tmp_path / "site" / lien).exists(), lien
     # la recherche d'abord, les corpus à côté : les deux moitiés de l'accueil
-    assert accueil.index('class="moities"') < accueil.index('class="accroche"') < accueil.index('class="corpus"') < accueil.index("chapeau")
+    assert accueil.index('class="moities"') < accueil.index('class="accroche"') < accueil.index('class="corpus"') < accueil.index("presentation")

@@ -2,6 +2,7 @@
 
     static/recherche/livres.js     titres, années, nombre de phrases de chaque texte
     static/recherche/m-<xx>.js     les mots qui commencent par ces deux lettres, et les phrases où ils sont
+    static/recherche/v-<xx>.js     les mots d'emploi proche (voisins.py) : « mot proche proche… », séparés par « ! »
     static/recherche/t-<n>.js      les phrases du n-ième texte (chargées seulement pour les textes affichés)
 
 Des scripts plutôt que du JSON : la recherche marche aussi quand le site est ouvert en local (fetch est refusé sur file://).
@@ -63,7 +64,7 @@ def cle(mot: str) -> str:
     return "-".join(c if c.isascii() and c.isalnum() else f"{ord(c):x}" for c in mot[:2])
 
 
-def ecrire(dossier: Path, textes: list[dict]) -> str:
+def ecrire(dossier: Path, textes: list[dict], voisins: dict[str, list[tuple[str, float]]] | None = None) -> str:
     """textes : corpus, id, titre, annee, auteur, phrases [(xml:id, page, normalisé, imprimé)]. Rend la version de l'index."""
     dossier.mkdir(parents=True, exist_ok=True)
     occ: dict[str, dict[int, int]] = defaultdict(dict)
@@ -81,17 +82,23 @@ def ecrire(dossier: Path, textes: list[dict]) -> str:
         livres.append([t["corpus"], t["id"], t["titre"], str(t["annee"] or ""), t.get("auteur", ""), debut])
         debut += len(lignes)
         fichiers[f"t-{i}.js"] = f"REC.texte({i},{_js(lignes)});\n"
-    morceaux = defaultdict(list)
-    for plie in sorted(occ):
-        f = formes[1].get(plie) or formes[2][plie]  # forme montrée : la plus fréquente, de préférence normalisée
+    morceaux, proches = defaultdict(list), defaultdict(list)
+
+    def montree(plie: str) -> str:  # forme montrée : la plus fréquente, de préférence normalisée
+        f = formes[1].get(plie) or formes[2][plie]
         forme = min(f, key=lambda w: (-f[w], w))
-        if re.search(r"[\s!]", forme):
-            forme = plie
+        return plie if re.search(r"[\s!]", forme) else forme
+    for plie, v in sorted((voisins or {}).items()):
+        proches[cle(plie)].append(" ".join([plie] + [montree(x) for x, _ in v]))
+    for k, m in proches.items():
+        fichiers[f"v-{k}.js"] = f"REC.voisins({_js(k)},{_js('!'.join(m))});\n"
+    for plie in sorted(occ):
+        forme = montree(plie)
         morceaux[cle(plie)].append(f"{plie} {forme} {len(occ[plie])} {coder(sorted(occ[plie].items()))}")
     for k, m in morceaux.items():
         fichiers[f"m-{k}.js"] = f"REC.mots({_js(k)},{_js('!'.join(m))});\n"
     version = hashlib.sha1("".join(fichiers[f] for f in sorted(fichiers)).encode()).hexdigest()[:10]
-    fichiers["livres.js"] = (f"window.REC_LIVRES={{version:{_js(version)},phrases:{debut},cles:{_js(' '.join(sorted(morceaux)))},livres:{_js(livres)}}};\n")
+    fichiers["livres.js"] = (f"window.REC_LIVRES={{version:{_js(version)},phrases:{debut},cles:{_js(' '.join(sorted(morceaux)))},voisins:{_js(' '.join(sorted(proches)))},livres:{_js(livres)}}};\n")
     for nom, contenu in fichiers.items():
         (dossier / nom).write_text(contenu, encoding="utf-8")
     return version

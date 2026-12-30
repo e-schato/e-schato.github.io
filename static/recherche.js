@@ -1,20 +1,21 @@
-// e-schato — recherche dans tous les textes. L'index est découpé (index_recherche.py) : on ne charge que les mots
+// e-Schato — recherche dans tous les textes. L'index est découpé (index_recherche.py) : on ne charge que les mots
 // demandés, puis les textes affichés.
 (function () {
-  const { question, passages, esc } = window.ESCHATO;
-  const L = window.REC_LIVRES || { phrases: 0, livres: [], cles: "", version: "" };
+  const { question, passages, plier, esc } = window.ESCHATO;
+  const L = window.REC_LIVRES || { phrases: 0, livres: [], cles: "", voisins: "", version: "" };
   const $ = id => document.getElementById(id);
   const champ = $("q"), bilan = $("bilan"), aussi = $("aussi"), zone = $("resultats"), plus = $("plus");
   const LOT = 10, VUES = 3, PARALLELE = 6;  // textes affichés à la fois ; phrases montrées par texte ; textes lus ensemble
   const livres = L.livres.map(([corpus, id, titre, annee, auteur, debut], i) =>
     ({ i, corpus, id, titre, annee, auteur, debut, fin: i + 1 < L.livres.length ? L.livres[i + 1][5] : L.phrases }));
-  const cles = new Set(L.cles.split(" "));
+  const cles = new Set(L.cles.split(" ")), clesProches = new Set((L.voisins || "").split(" "));
 
   // --- chargement à la demande (des <script>, pour marcher aussi en local)
-  const morceaux = new Map(), textes = new Map(), attentes = new Map();
+  const morceaux = new Map(), textes = new Map(), attentes = new Map(), voisinages = new Map();
   window.REC = {
     mots(k, s) { morceaux.set(k, new Map(s.split("!").map(e => { const [m, forme, n, pos] = e.split(" "); return [m, { forme, n: +n, pos }]; }))); },
     texte(i, lignes) { textes.set(i, lignes); },
+    voisins(k, s) { voisinages.set(k, new Map(s.split("!").map(e => { const [m, ...v] = e.split(" "); return [m, v]; }))); },
   };
   function charger(nom) {
     if (!attentes.has(nom)) attentes.set(nom, new Promise((ok, non) => {
@@ -48,8 +49,34 @@
     }
   }
 
+  // mots d'emploi proche (voisins.py), comptés au singulier : « prodiges » a ceux de « prodige »
+  const singulier = mot => mot.length > 4 && /[sx]$/.test(mot) ? mot.slice(0, -1) : mot;
+  async function voisins(mot) {
+    for (const m of [mot, singulier(mot)]) {
+      const k = cle(m);
+      if (!clesProches.has(k)) continue;
+      if (!voisinages.has(k)) await charger("v-" + k);
+      if (voisinages.get(k).has(m)) return voisinages.get(k).get(m);
+    }
+    return [];
+  }
+
   // mots de l'index qui répondent à un terme ; un mot absent est lu comme un début de mot
   async function repondre(t) {
+    const r = await repondreSeul(t);
+    if (t.debut || r.devine || !r.mots.length || t.seul === false) return r;
+    r.voisins = await voisins(t.mot).catch(() => []);
+    const ajoutes = r.voisins.filter(v => proches.has(plier(v)));
+    if (ajoutes.length) {
+      r.terme = { ...r.terme, aussi: new Set() };
+      for (const v of ajoutes) {
+        const x = plier(v), m = await morceau(x);
+        for (const f of [x, x + "s", x + "x"]) if (m.has(f)) { r.terme.aussi.add(f); r.mots.push({ mot: f, ...m.get(f) }); }
+      }
+    }
+    return r;
+  }
+  async function repondreSeul(t) {
     const m = await morceau(t.mot);
     const commence = () => Array.from(m).filter(([x]) => x.startsWith(t.mot)).map(([x, e]) => ({ mot: x, ...e }));
     if (!t.debut && m.has(t.mot)) return { terme: t, mots: [{ mot: t.mot, ...m.get(t.mot) }] };
@@ -70,8 +97,10 @@
 
   // --- état : tout est dans l'adresse, pour qu'une recherche se partage
   const OPTIONS = ["de", "a", "dans", "tri"], CASES = ["debut", "imprime"];
+  let proches = new Set();  // mots proches ajoutés à la question, pliés
   function lireAdresse() {
     const p = new URL(window.location).searchParams;
+    proches = new Set((p.get("avec") || "").split(" ").filter(Boolean).map(plier));
     champ.value = p.get("q") || "";
     OPTIONS.forEach(k => { $(k).value = p.get(k) || ""; });
     CASES.forEach(k => { $(k).checked = p.get(k) === "1"; });
@@ -83,6 +112,7 @@
     mettre("q", champ.value.trim());
     OPTIONS.forEach(k => mettre(k, $(k).value));
     CASES.forEach(k => mettre(k, $(k).checked ? "1" : ""));
+    mettre("avec", Array.from(proches).join(" "));
     history.replaceState(null, "", url);
   }
 
@@ -100,6 +130,7 @@
     if (!groupes.length) { bilan.textContent = ""; return; }
     if (groupes.some(g => g.some(t => t.debut && t.mot.length < 2))) { bilan.textContent = "Écrivez au moins deux lettres."; return; }
     const lent = setTimeout(() => { if (encore()) bilan.textContent = "Recherche…"; }, 150);
+    for (const g of groupes) if (g.length > 1) g.forEach(t => { t.seul = false; });  // pas d'élargissement dans une expression
     let reponses;
     try {
       reponses = await Promise.all(groupes.map(g => Promise.all(g.map(repondre))));
@@ -110,6 +141,9 @@
     }
     clearTimeout(lent);
     if (!encore()) return;
+
+    proches = new Set(reponses.flat().flatMap(r => (r.voisins || []).map(plier)).filter(v => proches.has(v)));  // la question a changé : ne garder que les siens
+    ecrireAdresse();
 
     // phrases qui ont tous les mots, sous la même forme (normalisée ou diplomatique)
     const plats = reponses.flat(), masque = new Uint8Array(L.phrases).fill({ reg: 1, orig: 2 }[$("dans").value] || 3);
@@ -181,6 +215,7 @@
       const formes = [["reg", reg, 1], ["orig", orig, 2]].filter(f => masque[k] & f[2]);
       const f = formes.map(x => [...x, passages(x[1], lus)]).find(x => x[3]);
       if (!f) continue;
+      const q = encodeURIComponent(proches.size && f[3].length ? f[1].slice(f[3][0][0], f[3][0][1]) : champ.value.trim());
       const adresse = `${esc(l.corpus)}/${esc(l.id)}.html?vue=${f[0]}&amp;q=${q}#${encodeURIComponent(id)}`;
       const autre = f[0] === "reg" ? orig : reg;
       out.push(`<li${out.length >= VUES ? " hidden" : ""}><a href="${adresse}">${extrait(f[1], f[3])}</a>`
@@ -226,6 +261,13 @@
         if (suite.length) lignes.push(`Voir aussi : ${boutons(suite)}`);
       }
     }
+    for (const r of plats) {
+      if (!r.voisins || !r.voisins.length) continue;
+      const tout = r.voisins.every(v => proches.has(plier(v)));
+      lignes.push(`<span class="proches" title="Mots employés dans les mêmes contextes, d’après les textes du corpus">Élargir${plats.length > 1 ? ` « ${esc(r.terme.ecrit)} »` : ""} à des mots d’emploi proche : `
+        + r.voisins.map(v => `<button type="button" class="proche" data-proche="${esc(v)}" aria-pressed="${proches.has(plier(v))}">${esc(v)}</button>`).join(" ")
+        + ` <button type="button" class="mot" data-tous="${esc(r.voisins.join(" "))}" data-oter="${tout ? 1 : ""}">${tout ? "tout retirer" : "tout ajouter"}</button></span>`);
+    }
     if (!total && plats.length > 1 && plats.every(r => r.mots.length)) lignes.push("Chaque mot existe, mais jamais tous dans la même phrase.");
     aussi.innerHTML = lignes.map(x => `<p>${x}</p>`).join("");
   }
@@ -244,6 +286,11 @@
   document.querySelector(".recherche").addEventListener("click", e => {
     const b = e.target.closest("[data-q]");
     if (b) { champ.value = b.dataset.q; chercher(); }
+  });
+  aussi.addEventListener("click", e => {
+    const un = e.target.closest("[data-proche]"), tous = e.target.closest("[data-tous]");
+    if (un) { const v = plier(un.dataset.proche); proches.has(v) ? proches.delete(v) : proches.add(v); chercher(); }
+    if (tous) { tous.dataset.tous.split(" ").map(plier).forEach(v => tous.dataset.oter ? proches.delete(v) : proches.add(v)); chercher(); }
   });
   zone.addEventListener("click", e => {
     if (!e.target.matches(".suite")) return;

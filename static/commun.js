@@ -1,4 +1,4 @@
-// e-schato — forme de recherche, commune à la recherche, à la page d'un texte et au catalogue.
+// e-Schato — forme de recherche, commune à la recherche, à la page d'un texte et au catalogue.
 // Mêmes équivalences que index_recherche.py : majuscules, accents, tildes, ſ = s, u = v, i = j, w = vv, & = et.
 window.ESCHATO = (function () {
   const EQUIV = { "ſ": "s", "v": "u", "j": "i", "w": "uu", "æ": "ae", "œ": "oe", "ß": "ss", "ꝰ": "us", "&": "et", "^": "", "¬": "" };
@@ -51,7 +51,8 @@ window.ESCHATO = (function () {
     return groupes.filter(g => g.length);
   }
 
-  const convient = (mot, t) => t.debut ? mot.startsWith(t.mot) : mot === t.mot;
+  // t.aussi : mots d’emploi proche ajoutés à la recherche (recherche.js)
+  const convient = (mot, t) => (t.debut ? mot.startsWith(t.mot) : mot === t.mot) || (t.aussi ? t.aussi.has(mot) : false);
   // passages d'un texte à surligner ; null si un des groupes manque
   function passages(texte, groupes) {
     const w = mots(texte), out = [];

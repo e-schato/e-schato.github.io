@@ -1,4 +1,4 @@
-// e-schato — catalogue : filtre et tri des colonnes.
+// e-Schato — catalogue : filtre et tri des colonnes.
 (function () {
   const table = document.getElementById("catalogue");
   const corps = table.tBodies[0];

@@ -1,4 +1,4 @@
-// e-schato — page d'un texte : bascule normalisé / diplomatique, fac-similé synchronisé, recherche dans la page.
+// e-Schato — page d'un texte : bascule normalisé / diplomatique, fac-similé synchronisé, recherche dans la page.
 (function () {
   const edition = document.getElementById("edition");
   const lecture = document.querySelector(".lecture");

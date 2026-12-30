@@ -1,13 +1,14 @@
-# e-schato — site
+# e-Schato — site
 
-Site du projet **e-schato** (eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle) : éditions numériques des corpus, produites à partir des fichiers TEI.
+Site du projet [**e-Schato: Eschatologie dans les textes du XVIe siècle**](https://e-schato.github.io) : éditions numériques des corpus, produites à partir des fichiers TEI.
 
 Le site est statique, sans framework : un script Python (`construire.py`) transforme les TEI en pages HTML, avec une feuille de style et quelques petits scripts (`static/`).
 
 ## Pages
 
 - **Accueil** : la recherche dans tous les textes à gauche, les corpus à droite, puis la présentation du projet. Le menu suit `CORPUS` (en haut de `construire.py`) : un corpus encore vide y mène à une page « à venir ».
-- **Méthode** : la chaîne de traitement, de l'image à la TEI.
+- **Bible** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre (voir plus bas).
+- **Méthode** : la chaîne de traitement, de l'image à la TEI, et les dépôts de données.
 - **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
 - **Édition** de chaque texte :
   - texte **normalisé** ou **diplomatique** ;
@@ -51,7 +52,18 @@ Pour l'activer, aller dans *Settings → Pages → Source* et choisir « GitHub 
 
 ## À compléter
 
-Présentation scientifique, équipe, institution, manière de citer, conventions de normalisation, liens vers les dépôts (chaîne, corpus, données d'entraînement).
+Logo de la Scuola Normale Superiore : le déposer dans `static/logos/` sous le nom `sns.svg` ou `sns.png` ; il remplace alors le nom sur l'accueil. Manière de citer.
+
+## Moteurs de recherche
+
+`referencement.py` écrit, pour chaque page, sa description, son adresse et des données structurées ([schema.org](https://schema.org), JSON-LD) : le projet, chaque texte, et
+les dépôts de données (`DEPOTS`), que [Google Dataset Search](https://datasetsearch.research.google.com) peut ainsi trouver. Il écrit aussi `sitemap.xml` et `robots.txt`.
+Le code de la Search Console se met dans la constante `GOOGLE`.
+
+## Références bibliques
+
+`references.py` les repère dans la forme imprimée (« Matth. 24 », « 1. Cor. 6. v. 15 », « au septiesme chapitre d'Osee ») et ne garde que celles dont le chapitre existe.
+Les abréviations qui servent aussi au droit ou à l'histoire ne comptent que si le contexte est biblique. Les exemples de `tests/test_references.py` viennent des textes.
 
 ## Recherche
 
@@ -64,6 +76,8 @@ morceaux dont la question a besoin.
 - Majuscules, accents et graphies anciennes ne comptent pas (ſ = s, u = v, i = j, & = et). La table `EQUIV` est la même dans
   `index_recherche.py` et `static/commun.js` ; un test compare les deux.
 - Options : années, forme du texte, tri, affichage des deux formes. Tout est dans l'adresse de la page, qui peut donc se partager.
+- « Élargir à des mots d'emploi proche » : des mots qui ont les mêmes voisins dans les phrases du corpus (« fléau » : verge, ire, punir…). `voisins.py` les calcule
+  à chaque construction, sur les textes eux-mêmes : compte des mots voisins, information mutuelle, réduction de dimensions. Aucun modèle extérieur.
 - Un résultat ouvre le texte sur la phrase, et la recherche continue dans la page (`<id>.html?vue=orig&q=<mots>#<xml:id>`).
 
 Tests : `python -m pytest -q`.

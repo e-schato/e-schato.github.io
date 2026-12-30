@@ -1,4 +1,4 @@
-"""Construit le site e-schato (HTML statique) à partir des TEI des corpus.
+"""Construit le site e-Schato (HTML statique) à partir des TEI des corpus.
 
     python construire.py                                   # corpus par défaut (voir CORPUS)
     python construire.py --corpus libelles=../corpus-libelles/tei --sortie _site
@@ -7,11 +7,13 @@ Chaque corpus est un dossier de TEI (*.xml, ou <id>/<id>.tei.xml). Le site produ
     index.html                 accueil
     methode.html               chaîne de traitement
     recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
+    bible.html                 références bibliques relevées dans les textes (references.py)
+    sitemap.xml, robots.txt    pour les moteurs de recherche, avec les données structurées de chaque page (referencement.py)
     <corpus>/index.html        catalogue
     <corpus>/<id>.html         édition : texte normalisé ou diplomatique, fac-similé IIIF
     <corpus>/tei/<id>.xml      TEI à télécharger
 Tous les liens sont relatifs : le site marche aussi bien sur GitHub Pages qu'ouvert en local.
-Dépendance : lxml.
+Dépendances : lxml ; numpy et scipy pour les mots proches (voisins.py).
 """
 from __future__ import annotations
 
@@ -21,13 +23,18 @@ import json
 import re
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
 from lxml import etree
 
 import index_recherche
+import references
+import referencement as ref_web
+import voisins
 from index_recherche import plier  # noqa: F401 (forme de recherche, employée aussi par les tests)
+from referencement import GITHUB, INSTITUTIONS, PROJET, TITRE
 
 ICI = Path(__file__).resolve().parent
 TEI = "{http://www.tei-c.org/ns/1.0}"
@@ -53,6 +60,12 @@ CORPUS = {
 }
 # Prototype : tant que le dépôt du corpus est vide, on prend les TEI du dossier de travail.
 PROTOTYPE = {"libelles": ICI.parent / "travail" / "output"}
+
+MARQUE = '<span class="e">e-</span>Schato'
+LOGO_GITHUB = ('<svg class="github" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94'
+               '-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 '
+               '.67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 '
+               '2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>')
 
 FAC_TAILLE = "!1000,1400"  # taille des images IIIF affichées à côté du texte
 
@@ -142,6 +155,7 @@ def metadonnees(root, chemin: Path) -> dict:
         "reproductions": liens("reproductions"),
         "repertoires": liens("repertoires"),
         "pages": len(pages),
+        "langue": next((x.get("ident") for x in root.iterfind(".//t:langUsage/t:language", NS)), "frm"),
         "segments": len(regs),
         "norm_relue": norm_relue,
         "regs_relus": sum(1 for r in regs if r.get("resp") == "#relecture-norm"),
@@ -348,6 +362,118 @@ def phrases(root) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def references_bibliques(root) -> list[dict]:
+    """Références bibliques d'un texte (references.py) : lieu, phrase, page, en marge ou non, et la phrase normalisée autour."""
+    blocs, page, courant = [], "", None
+    for el in root.iter(f"{TEI}pb", f"{TEI}seg"):
+        if el.tag == f"{TEI}pb":
+            page = page if el.get("type") == "duplicate" else el.get("n") or page
+            continue
+        orig, reg = el.find(f"{TEI}orig"), el.find(f"{TEI}reg")
+        if orig is None or not el.get(XML_ID):
+            continue
+        bloc = next((a for a in el.iterancestors() if local(a) in BLOCS or local(a) == "note"), None)
+        if bloc is not courant or not blocs:
+            blocs.append((any(local(a) == "note" for a in el.iterancestors()), []))
+            courant = bloc
+        o = espace(recoller(texte_de(orig))).strip()
+        blocs[-1][1].append((el.get(XML_ID), page, o, espace(texte_de(reg)).strip() if reg is not None else o))
+    out = []
+    trouvees = references.du_livre([(" ".join(x[2] for x in segs), note) for note, segs in blocs])
+    for (note, segs), refs in zip(blocs, trouvees):
+        for ref in refs:
+            fin, i = 0, 0
+            for i, x in enumerate(segs):  # phrase où la référence commence
+                fin += len(x[2]) + 1
+                if ref.debut < fin:
+                    break
+            sid, pg, _, _ = segs[i]
+            a = b = i  # phrases voisines du même paragraphe, tant que l'extrait est court
+            while sum(len(x[3]) for x in segs[a:b + 1]) < 160 and (a > 0 or b + 1 < len(segs)):
+                a, b = (a - 1, b) if a > 0 and (b + 1 == len(segs) or i - a <= b - i) else (a, b + 1)
+            imprime = " ".join(x[2] for x in segs)[ref.debut:ref.fin].strip()
+            out.append({"livre": ref.livre, "lieu": ref.lieu, "chapitre": ref.chapitre, "verset": ref.verset, "partie": ref.partie, "marge": note,
+                        "id": sid, "page": pg, "extrait": " ".join(x[3] for x in segs[a:b + 1]), "imprime": imprime})
+    return out
+
+
+def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
+    """citations : (corpus, métadonnées du texte, référence). Tableau par livre de la Bible, dans l'ordre du canon."""
+    par_livre: dict[str, list] = {}
+    for c in citations:
+        par_livre.setdefault(c[2]["livre"], []).append(c)
+    if not citations:
+        return """
+<section class="colonne"><h1>La Bible dans les textes</h1><p class="chapeau">Aucune référence relevée pour l'instant.</p></section>"""
+    plus_cites = Counter((c[2]["livre"], c[2]["partie"], c[2]["chapitre"]) for c in citations).most_common(12)
+    maximum = max(len(v) for v in par_livre.values())
+
+    def marquer(extrait: str, ref: dict) -> str:
+        h = esc(extrait)
+        for x in references.trouver(extrait, ref["marge"], True):
+            if (x.livre, x.chapitre) == (ref["livre"], ref["chapitre"]):
+                return f"{esc(extrait[:x.debut])}<mark>{esc(extrait[x.debut:x.fin])}</mark>{esc(extrait[x.fin:])}"
+        return h
+
+    def passage(c) -> str:
+        nom, m, ref = c
+        if len(ref["extrait"]) > 420:  # phrase longue : autour de la référence
+            vus = [x for x in references.trouver(ref["extrait"], ref["marge"], True) if (x.livre, x.chapitre) == (ref["livre"], ref["chapitre"])]
+            a = max(0, (vus[0].debut if vus else 0) - 200)
+            a = ref["extrait"].rfind(" ", 0, a) + 1 if a else 0
+            b = ref["extrait"].find(" ", a + 400)
+            ref = {**ref, "extrait": ("… " if a else "") + ref["extrait"][a:b if b > 0 else None] + (" …" if b > 0 else "")}
+        verset = f"verset {ref['verset']} · " if ref["verset"] else ""
+        ou = "en marge" if ref["marge"] else "dans le texte"
+        return (f'<li data-annee="{esc(m["annee"])}" data-ou="{"marge" if ref["marge"] else "texte"}" data-t="{esc(m["id"])}">'
+                f'<a href="{nom}/{esc(m["id"])}.html#{quote(ref["id"])}">{marquer(ref["extrait"], ref)}</a>'
+                f'<span class="res-page">{verset}{esc(m["annee"] or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(ref["page"]) if ref["page"] else ""} · {ou}</span></li>')
+
+    def livre(code: str) -> str:
+        nom, _, _, _ = references.LIVRES[code]
+        cs = par_livre[code]
+        chapitres: dict[tuple, list] = {}
+        for c in cs:
+            chapitres.setdefault((c[2]["partie"], c[2]["chapitre"]), []).append(c)
+        corps = "".join(
+            f'<h4 id="{code}-{part}{n}">{esc(references.Ref(code, part, n, 0, 0, 0).lieu)} <span class="n">{len(l)}</span></h4><ol>'
+            + "".join(passage(c) for c in sorted(l, key=lambda c: (str(c[1]["annee"]) or "9999", c[1]["titre"], c[2]["verset"]))) + "</ol>"
+            for (part, n), l in sorted(chapitres.items()))
+        k = len({c[1]["id"] for c in cs})
+        return (f'<details class="livre-bible" id="{code}"><summary><span class="nom">{esc(nom)}</span>'
+                f'<span class="barre"><span style="width:{100 * len(cs) / maximum:.1f}%"></span></span>'
+                f'<span class="compte"><b>{len(cs)}</b> dans {k} texte{"s" if k > 1 else ""}</span></summary>{corps}</details>')
+    parties = "".join(f'<h2 class="rubrique">{partie}</h2>' + "".join(livre(c) for c in references.LIVRES if c in par_livre and references.LIVRES[c][1] == partie)
+                      for partie in (references.AT, references.NT) if any(references.LIVRES[c][1] == partie for c in par_livre))
+    puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0, 0, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
+    qui = len({c[1]["id"] for c in citations})
+    return f"""
+<section class="colonne bible" id="bible">
+  <h1>La Bible dans les textes</h1>
+  <p class="chapeau">{compter(len(citations), "référence")} avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Ouvrez un livre pour lire les passages.</p>
+  <p class="aussi">Chapitres les plus cités : {puces}</p>
+  <div class="filtre" id="filtres" hidden>
+    <label>Années <input type="number" id="de" min="1450" max="1700" placeholder="1560" aria-label="Première année"></label>
+    <label>à <input type="number" id="a" min="1450" max="1700" placeholder="1600" aria-label="Dernière année"></label>
+    <label>Où <select id="ou"><option value="">partout</option><option value="texte">dans le texte</option><option value="marge">en marge</option></select></label>
+    <span id="compte" aria-live="polite"></span>
+  </div>
+  {parties}
+  <h2 class="rubrique">Comment ce relevé est fait</h2>
+  <p>Les références sont repérées automatiquement, dans la forme imprimée : « Matth. 24 », « 1. Cor. 6. v. 15 », « au septiesme chapitre
+  d'Osee ». Les citations sans chapitre et les allusions n'y sont pas. Une référence n'est gardée que si le livre a bien ce chapitre ; quelques erreurs
+  restent possibles. Les livres des Rois portent le numéro donné par l'imprimé : dans la Vulgate, « 1 Rois » est le premier livre de Samuel.</p>
+</section>"""
+
+
+def compter(x: int, mot: str) -> str:
+    return f"{x:,}".replace(",", "\u202f") + f"\u00a0{mot}{'s' if x > 1 else ''}"
+
+
+def abreger(titre: str, n: int = 70) -> str:
+    return titre if len(titre) <= n else titre[:n].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
 def page_recherche() -> str:
     def essai(q: str) -> str:
         return f'<button type="button" class="mot" data-q="{esc(q)}">{esc(q)}</button>'
@@ -371,7 +497,7 @@ def page_recherche() -> str:
     </div>
   </details>
   <p class="aide">Majuscules, accents et graphies anciennes ne comptent pas (ſ = s, u = v, i = j). Plusieurs mots : les phrases
-  qui les ont tous. Exemples : {essai("jugement")}, {essai("ire Dieu")}, {essai("« fin du monde »")}, {essai("prophet*")}.</p>
+  qui les ont tous. Une recherche peut s'élargir à des mots employés dans les mêmes contextes. Exemples : {essai("jugement")}, {essai("ire Dieu")}, {essai("« fin du monde »")}, {essai("prophet*")}.</p>
   <p id="bilan" class="bilan" aria-live="polite"></p>
   <div id="aussi" class="aussi"></div>
   <div id="resultats"></div>
@@ -381,10 +507,12 @@ def page_recherche() -> str:
 
 
 # --------------------------------------------------------------------------- gabarits
-def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = (), classe: str = "", ici: str = "") -> str:
-    """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« libelles/index.html »)."""
+def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = (), classe: str = "", ici: str = "", page: str = "index.html",
+            description: str = "", donnees=None) -> str:
+    """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« libelles/index.html ») ; page : adresse de la page elle-même."""
     js = "".join(f'<script src="{racine}static/{s}" defer></script>' for s in scripts)
-    menu = [(f"{nom}/index.html", conf["menu"]) for nom, conf in CORPUS.items()] + [("recherche.html", "Rechercher"), ("methode.html", "Méthode")]
+    menu = ([(f"{nom}/index.html", conf["menu"]) for nom, conf in CORPUS.items()]
+            + [("recherche.html", "Rechercher"), ("bible.html", "Bible"), ("methode.html", "Méthode")])
     liens = "\n    ".join(f"""<a href="{racine}{url}"{' aria-current="true"' if url == ici else ''}>{esc(nom)}</a>""" for url, nom in menu)
     return f"""<!DOCTYPE html>
 <html lang="fr">
@@ -392,27 +520,57 @@ def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = ()
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(titre)}</title>
+{ref_web.tete(titre, page, description, donnees)}
+<link rel="icon" href="{racine}static/logo.png" type="image/png">
 <link rel="stylesheet" href="{racine}static/style.css">
 {js}
 </head>
 <body class="{classe}">
 <header class="bandeau">
-  <a class="marque" href="{racine}index.html"><span class="e">e-</span>schato</a>
+  <a class="marque" href="{racine}index.html">{MARQUE}</a>
   <nav>
     {liens}
+    <a class="vers-github" href="{GITHUB}" title="Le projet sur GitHub" aria-label="Le projet sur GitHub">{LOGO_GITHUB}</a>
   </nav>
 </header>
 <main>
 {contenu}
 </main>
 <footer class="pied">
-  <p><span class="marque-pied"><span class="e">e-</span>schato</span> · Eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle</p>
-  <p>Éditions sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">CC BY 4.0</a>. Les fac-similés sont diffusés par les bibliothèques qui conservent les exemplaires, à leurs conditions.</p>
+  <p><span class="marque-pied">{MARQUE}</span>: {esc(TITRE.split(": ", 1)[1])}</p>
   <p>Équipe : <a href="https://gabays.github.io/">Simon Gabay</a> (Université de Genève) et Lorenzo Comensoli Antonini (Scuola Normale Superiore).</p>
+  <p>Éditions sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">CC BY 4.0</a>. Les fac-similés sont diffusés par les bibliothèques qui conservent les exemplaires, à leurs conditions.</p>
+  <p><a href="{GITHUB}">Données et code sur GitHub</a></p>
 </footer>
 </body>
 </html>
 """
+
+
+# Texte de présentation donné par l'équipe (2026-12-30) : à reprendre tel quel, ponctuation comprise.
+PRESENTATION = (
+    "Que signifie «eschatologie» pour les hommes et les femmes du XVIe siècle? Le mot est aujourd'hui couramment employé pour caractériser la "
+    "sensibilité religieuse de l'époque, mais son contenu reste incertain. Désigne-t-il une réflexion sur la fin collective de l'histoire et sur "
+    "l'ordre des derniers temps, ou plus largement la crainte de la mort et du jugement qui traverse toute la piété chrétienne? Les deux dimensions "
+    "se recoupent-elles, et dans quelle mesure?",
+    "e-Schato part de l'hypothèse que ces questions peuvent être abordées à partir des textes eux-mêmes. Les «derniers temps», la «fin du monde», le "
+    "Jugement, la mort, les signes et les prodiges, les prophéties de Daniel, l'Apocalypse, la figure de l'Antéchrist: le projet relève ce vocabulaire "
+    "et ces références, observe sous quelle plume, dans quel genre de texte et à quel moment ils apparaissent, et la manière dont ils sont mis en œuvre. "
+    "Suivre leur fréquence et leurs emplois doit permettre de donner un contenu plus précis à la notion d'eschatologie, telle qu'elle se dessine dans "
+    "les textes de l'époque.",
+    "Le projet rassemble, édite et analyse des imprimés publiés en France pendant les guerres de Religion, libelles puis sermons, au moyen d'une chaîne "
+    "de traitement ouverte et reproductible. Les textes transcrits et encodés sont mis à disposition avec les outils et les données qui permettent de "
+    "vérifier, de prolonger ou de discuter les résultats.",
+)
+
+
+def logos() -> str:
+    """Les deux institutions : leur logo s'il est dans static/logos/ (<nom>.svg ou .png), sinon leur nom."""
+    out = []
+    for nom, titre, url in INSTITUTIONS:
+        f = next((f for x in ("svg", "png") if (f := ICI / "static" / "logos" / f"{nom}.{x}").exists()), None)
+        out.append(f'<a href="{url}" class="{"logo" if f else "logo nom"}">' + (f'<img src="static/logos/{f.name}" alt="{esc(titre)}">' if f else esc(titre)) + "</a>")
+    return '<div class="logos">' + "".join(out) + "</div>"
 
 
 def page_accueil(corpus: dict[str, list[dict]]) -> str:
@@ -433,8 +591,8 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
     return f"""
 <div class="moities">
 <section class="accroche">
-  <h1><span class="e">e-</span>schato</h1>
-  <p class="sous-titre">Eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle</p>
+  <h1>{MARQUE}</h1>
+  <p class="sous-titre">{esc(TITRE.split(": ", 1)[1])}</p>
   <form class="champ-recherche" action="recherche.html" role="search">
     <input type="search" name="q" aria-label="Mots à chercher dans tous les textes" placeholder="Chercher dans les textes" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button type="submit">Chercher</button>
@@ -446,11 +604,11 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
   <div class="cartes">{''.join(cartes)}</div>
 </section>
 </div>
-<section class="colonne">
-  <p class="chapeau">e-schato étudie la manière dont la fin des temps et l'Apocalypse traversent les textes
-  imprimés en France au XVIe siècle. Le site publie les corpus du projet en édition numérique :
-  chaque texte se lit en version normalisée ou diplomatique, à côté de la numérisation de l'exemplaire.</p>
-  <p class="a-completer">Présentation scientifique du projet : à compléter.</p>
+<section class="colonne presentation">
+  <h2 class="rubrique">Le projet</h2>
+  {"".join(f"<p>{esc(p)}</p>" for p in PRESENTATION)}
+  <p class="appel"><a class="bouton" href="{GITHUB}">{LOGO_GITHUB} Données et code sur GitHub</a></p>
+  {logos()}
 </section>"""
 
 
@@ -472,6 +630,7 @@ def page_methode() -> str:
                           "Les passages douteux sont tranchés par une personne ou relus par Claude."),
     ]
     items = "".join(f"<li><h3>{esc(t)}</h3><p>{esc(d)}</p></li>" for t, d in etapes)
+    depots = "".join(f'<li><a href="{GITHUB}/{d["depot"]}">{esc(d["nom"])}</a> : {esc(d["texte"])}</li>' for d in ref_web.DEPOTS)
     return f"""
 <section class="colonne">
   <h1>Méthode</h1>
@@ -498,7 +657,8 @@ def page_methode() -> str:
     <li>La case « Signaler l'incertain » marque les passages où les modèles ne sont pas d'accord.</li>
   </ul>
   <p>Les éditions (TEI et pages du site) sont publiées sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>.</p>
-  <p class="a-completer">Liens vers les dépôts (chaîne, corpus, données d'entraînement) : à compléter.</p>
+  <h2 class="rubrique">Données à télécharger</h2>
+  <ul class="liste">{depots}</ul>
 </section>"""
 
 
@@ -527,9 +687,7 @@ def date_fr(iso: str) -> str:
 
 def totaux(livres: list[dict]) -> str:
     """« 17 documents · 1 204 pages » (même texte que compter() dans static/catalogue.js)."""
-    def n(x: int, mot: str) -> str:
-        return f"{x:,}".replace(",", "\u202f") + f"\u00a0{mot}{'s' if x > 1 else ''}"
-    return f"{n(len(livres), 'document')} · {n(sum(m['pages'] for m in livres), 'page')}"
+    return f"{compter(len(livres), 'document')} · {compter(sum(m['pages'] for m in livres), 'page')}"
 
 
 # contrôle par une personne : classe du badge, explication
@@ -658,19 +816,25 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
 def construire(sources: dict[str, Path], sortie: Path) -> None:
     if sortie.exists():
         shutil.rmtree(sortie)
-    (sortie / "static").mkdir(parents=True)
-    for f in (ICI / "static").iterdir():
-        shutil.copy(f, sortie / "static" / f.name)
+    shutil.copytree(ICI / "static", sortie / "static", ignore=shutil.ignore_patterns(".*"))
     corpus: dict[str, list[dict]] = {}
     index: list[dict] = []
+    citations: list[tuple[str, dict, dict]] = []
+    plan: list[tuple[str, str]] = []  # adresses pour sitemap.xml
+
+    def ecrire(page: str, titre: str, contenu: str, scripts=(), classe="", ici="", maj="", description="", donnees=None) -> None:
+        f = sortie / page
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(gabarit(titre, "../" * page.count("/"), contenu, scripts, classe, ici, page, description, donnees), encoding="utf-8")
+        plan.append((page, maj))
+
     for nom in CORPUS:  # tous les corpus du menu, même sans texte : le lien ne doit pas mener à une erreur 404
+        catalogue, titre = f"{nom}/index.html", f"{CORPUS[nom]['titre']} — {PROJET}"
         fichiers = trouver_tei(sources[nom]) if nom in sources else []
         if not fichiers:
             if nom in sources:
                 print(f"{nom} : aucune TEI dans {sources[nom]}", file=sys.stderr)
-            (sortie / nom).mkdir(parents=True)
-            (sortie / nom / "index.html").write_text(
-                gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_a_venir(nom), ici=f"{nom}/index.html"), encoding="utf-8")
+            ecrire(catalogue, titre, page_a_venir(nom), ici=catalogue, description=CORPUS[nom]["presentation"])
             continue
         (sortie / nom / "tei").mkdir(parents=True)
         livres = []
@@ -679,26 +843,33 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
             m = metadonnees(root, f)
             r = Rendu()
             corps = r.corps(root)
-            (sortie / nom / f"{m['id']}.html").write_text(
-                gabarit(f"{m['titre']} — e-schato", "../", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", f"{nom}/index.html"),
-                encoding="utf-8")
+            ecrire(f"{nom}/{m['id']}.html", f"{m['titre']} — {PROJET}", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", catalogue,
+                   m["maj_le"] or m["publie_le"], ref_web.description_texte(m), ref_web.texte(nom, m))
             shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
             livres.append(m)
             index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
                           "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
+            citations += [(nom, m, c) for c in references_bibliques(root)]
         corpus[nom] = livres
-        (sortie / nom / "index.html").write_text(
-            gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", f"{nom}/index.html"),
-            encoding="utf-8")
+        ecrire(catalogue, titre, page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", catalogue,
+               max((m["maj_le"] or m["publie_le"] for m in livres), default=""), CORPUS[nom]["presentation"])
         print(f"{nom} : {len(livres)} textes")
-    (sortie / "index.html").write_text(gabarit("e-schato", "", page_accueil(corpus), (), "page-accueil"), encoding="utf-8")
-    (sortie / "methode.html").write_text(gabarit("Méthode — e-schato", "", page_methode(), ici="methode.html"), encoding="utf-8")
-    index_recherche.ecrire(sortie / "static" / "recherche", sorted(index, key=ordre))
-    (sortie / "recherche.html").write_text(
-        gabarit("Rechercher — e-schato", "", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche", "recherche.html"),
-        encoding="utf-8")
+    tous = [m for l in corpus.values() for m in l]
+    maj = max((m["maj_le"] or m["publie_le"] for m in tous), default="")
+    annees = sorted(int(m["annee"]) for m in corpus.get("libelles", []) if str(m["annee"]).isdigit())
+    ecrire("index.html", TITRE, page_accueil(corpus), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
+    ecrire("methode.html", f"Méthode — {PROJET}", page_methode(), ici="methode.html",
+           description="Comment les éditions sont faites, de l'image à la TEI : mise en page, reconnaissance du texte, relecture, normalisation. Données à télécharger.")
+    ecrire("bible.html", f"La Bible dans les textes — {PROJET}", page_bible(citations, len(tous)), ("bible.js",), "page-bible", "bible.html", maj,
+           "Références bibliques relevées dans des libelles français du XVIe siècle, livre par livre et chapitre par chapitre, avec les passages.")
+    index.sort(key=ordre)
+    index_recherche.ecrire(sortie / "static" / "recherche", index, voisins.calculer([[p[2] for p in t["phrases"]] for t in index]))
+    ecrire("recherche.html", f"Rechercher — {PROJET}", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche", "recherche.html",
+           maj, "Chercher un mot ou une expression dans tous les textes, dans leur forme imprimée ou en orthographe moderne.")
+    (sortie / "sitemap.xml").write_text(ref_web.plan(sorted(plan, key=lambda x: (x[0] != "index.html", x[0].count("/"), x[0]))), encoding="utf-8")
+    (sortie / "robots.txt").write_text(ref_web.ROBOTS, encoding="utf-8")
     (sortie / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"site écrit dans {sortie}")
+    print(f"{len(citations)} références bibliques ; site écrit dans {sortie}")
 
 
 def main():
