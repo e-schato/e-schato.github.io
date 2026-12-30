@@ -93,6 +93,16 @@ def test_page_bible(site):
     assert 'href="libelles/ustc-12.html#s1"' in b and 'href="libelles/ustc-12.html#s2"' in b
     assert 'data-ou="marge"' in b and 'data-ou="texte"' in b and "p. 3" in b
     assert "<mark>au 24. chap. de S. Matth</mark>" in b
+    # un onglet par Testament, la liste des livres à gauche : chaque lien mène à un bloc de la page (2026-12-30)
+    assert 'href="#nouveau-testament"' in b and 'data-defaut="Mt"' in b
+    assert all(f'id="{x}"' in b for x in re.findall(r'href="#([^"]+)"', b))
+    assert "onglets.js" in b and (site / "static/onglets.js").exists()
+
+
+def test_accueil_en_trois_parties(site):
+    a = lire(site, "index.html")
+    assert a.index('class="accroche"') < a.index('class="corpus"') < a.index('class="presentation"') < a.index('class="deux-colonnes"')
+    assert '<a href="https://www.sns.it/it/persona/lorenzo-comensoli-antonini">Lorenzo Comensoli Antonini</a>' in a
 
 
 def test_mots_proches(monkeypatch):

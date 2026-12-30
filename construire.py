@@ -30,6 +30,7 @@ from urllib.parse import quote
 from lxml import etree
 
 import index_recherche
+import onglets
 import references
 import referencement as ref_web
 import voisins
@@ -397,6 +398,9 @@ def references_bibliques(root) -> list[dict]:
     return out
 
 
+ABREGES = {"S": "Sam.", "R": "Rois", "P": "Par.", "E": "Esd.", "M": "Mac."}  # livres réunis sur une ligne : « 1 Sam. 15 »
+
+
 def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
     """citations : (corpus, métadonnées du texte, référence). Tableau par livre de la Bible, dans l'ordre du canon."""
     par_livre: dict[str, list] = {}
@@ -406,7 +410,6 @@ def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
         return """
 <section class="colonne"><h1>La Bible dans les textes</h1><p class="chapeau">Aucune référence relevée pour l'instant.</p></section>"""
     plus_cites = Counter((c[2]["livre"], c[2]["partie"], c[2]["chapitre"]) for c in citations).most_common(12)
-    maximum = max(len(v) for v in par_livre.values())
 
     def marquer(extrait: str, ref: dict) -> str:
         h = esc(extrait)
@@ -429,28 +432,29 @@ def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
                 f'<a href="{nom}/{esc(m["id"])}.html#{quote(ref["id"])}">{marquer(ref["extrait"], ref)}</a>'
                 f'<span class="res-page">{verset}{esc(m["annee"] or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(ref["page"]) if ref["page"] else ""} · {ou}</span></li>')
 
-    def livre(code: str) -> str:
-        nom, _, _, _ = references.LIVRES[code]
+    def livre(code: str) -> dict:
         cs = par_livre[code]
         chapitres: dict[tuple, list] = {}
         for c in cs:
             chapitres.setdefault((c[2]["partie"], c[2]["chapitre"]), []).append(c)
-        corps = "".join(
+        aller = "".join(f'<a href="#{code}-{part}{n}">{f"{part[1:]} {ABREGES[part[0]]} " if part else ""}{n}</a>' for part, n in sorted(chapitres)) if len(chapitres) > 3 else ""
+        corps = (f'<p class="chapitres">Chapitres {aller}</p>' if aller else "") + "".join(
             f'<h4 id="{code}-{part}{n}">{esc(references.Ref(code, part, n, 0, 0, 0).lieu)} <span class="n">{len(l)}</span></h4><ol>'
             + "".join(passage(c) for c in sorted(l, key=lambda c: (str(c[1]["annee"]) or "9999", c[1]["titre"], c[2]["verset"]))) + "</ol>"
             for (part, n), l in sorted(chapitres.items()))
-        k = len({c[1]["id"] for c in cs})
-        return (f'<details class="livre-bible" id="{code}"><summary><span class="nom">{esc(nom)}</span>'
-                f'<span class="barre"><span style="width:{100 * len(cs) / maximum:.1f}%"></span></span>'
-                f'<span class="compte"><b>{len(cs)}</b> dans {k} texte{"s" if k > 1 else ""}</span></summary>{corps}</details>')
-    parties = "".join(f'<h2 class="rubrique">{partie}</h2>' + "".join(livre(c) for c in references.LIVRES if c in par_livre and references.LIVRES[c][1] == partie)
-                      for partie in (references.AT, references.NT) if any(references.LIVRES[c][1] == partie for c in par_livre))
+        return {"id": code, "nom": references.LIVRES[code][0], "n": len(cs), "compte": len(cs), "corps": corps,
+                "detail": f'{compter(len(cs), "référence")} dans {compter(len({c[1]["id"] for c in cs}), "texte")}'}
+    parties = []
+    for ident, partie in (("ancien-testament", references.AT), ("nouveau-testament", references.NT)):
+        l = [livre(c) for c in references.LIVRES if c in par_livre and references.LIVRES[c][1] == partie]
+        if l:
+            parties.append((ident, partie, onglets.liste_et_passages([("", l)], max(l, key=lambda x: x["n"])["id"])))
     puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0, 0, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
     qui = len({c[1]["id"] for c in citations})
     return f"""
-<section class="colonne bible" id="bible">
+<section class="large bible" id="bible">
   <h1>La Bible dans les textes</h1>
-  <p class="chapeau">{compter(len(citations), "référence")} avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Ouvrez un livre pour lire les passages.</p>
+  <p class="chapeau">{compter(len(citations), "référence")} avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.</p>
   <p class="aussi">Chapitres les plus cités : {puces}</p>
   <div class="filtre" id="filtres" hidden>
     <label>Années <input type="number" id="de" min="1450" max="1700" placeholder="1560" aria-label="Première année"></label>
@@ -458,7 +462,7 @@ def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
     <label>Où <select id="ou"><option value="">partout</option><option value="texte">dans le texte</option><option value="marge">en marge</option></select></label>
     <span id="compte" aria-live="polite"></span>
   </div>
-  {parties}
+  {onglets.onglets(parties)}
   <h2 class="rubrique">Comment ce relevé est fait</h2>
   <p>Les références sont repérées automatiquement, dans la forme imprimée : « Matth. 24 », « 1. Cor. 6. v. 15 », « au septiesme chapitre
   d'Osee ». Les citations sans chapitre et les allusions n'y sont pas. Une référence n'est gardée que si le livre a bien ce chapitre ; quelques erreurs
@@ -538,7 +542,7 @@ def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = ()
 </main>
 <footer class="pied">
   <p><span class="marque-pied">{MARQUE}</span>: {esc(TITRE.split(": ", 1)[1])}</p>
-  <p>Équipe : <a href="https://gabays.github.io/">Simon Gabay</a> (Université de Genève) et Lorenzo Comensoli Antonini (Scuola Normale Superiore).</p>
+  <p>Équipe : <a href="https://gabays.github.io/">Simon Gabay</a> (Université de Genève) et <a href="{ref_web.EQUIPE[1]["url"]}">Lorenzo Comensoli Antonini</a> (Scuola Normale Superiore).</p>
   <p>Éditions sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">CC BY 4.0</a>. Les fac-similés sont diffusés par les bibliothèques qui conservent les exemplaires, à leurs conditions.</p>
   <p><a href="{GITHUB}">Données et code sur GitHub</a></p>
 </footer>
@@ -604,11 +608,10 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
   <div class="cartes">{''.join(cartes)}</div>
 </section>
 </div>
-<section class="colonne presentation">
+<section class="presentation">
   <h2 class="rubrique">Le projet</h2>
-  {"".join(f"<p>{esc(p)}</p>" for p in PRESENTATION)}
-  <p class="appel"><a class="bouton" href="{GITHUB}">{LOGO_GITHUB} Données et code sur GitHub</a></p>
-  {logos()}
+  <div class="deux-colonnes">{"".join(f"<p>{esc(p)}</p>" for p in PRESENTATION)}</div>
+  <div class="appel"><a class="bouton" href="{GITHUB}">{LOGO_GITHUB} Données et code sur GitHub</a>{logos()}</div>
 </section>"""
 
 
@@ -860,7 +863,7 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
     ecrire("index.html", TITRE, page_accueil(corpus), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
     ecrire("methode.html", f"Méthode — {PROJET}", page_methode(), ici="methode.html",
            description="Comment les éditions sont faites, de l'image à la TEI : mise en page, reconnaissance du texte, relecture, normalisation. Données à télécharger.")
-    ecrire("bible.html", f"La Bible dans les textes — {PROJET}", page_bible(citations, len(tous)), ("bible.js",), "page-bible", "bible.html", maj,
+    ecrire("bible.html", f"La Bible dans les textes — {PROJET}", page_bible(citations, len(tous)), ("onglets.js", "bible.js"), "page-bible", "bible.html", maj,
            "Références bibliques relevées dans des libelles français du XVIe siècle, livre par livre et chapitre par chapitre, avec les passages.")
     index.sort(key=ordre)
     index_recherche.ecrire(sortie / "static" / "recherche", index, voisins.calculer([[p[2] for p in t["phrases"]] for t in index]))

@@ -1,11 +1,15 @@
-// e-Schato — page « Bible » : filtres du tableau (années, texte ou marge). Sans JavaScript, tout est affiché.
+// e-Schato — page « Bible » : filtres (années, texte ou marge). Sans JavaScript, tout est affiché.
 (function () {
   const $ = id => document.getElementById(id), zone = $("bible");
   if (!zone || !$("filtres")) return;
-  const livres = Array.from(zone.querySelectorAll("details.livre-bible")).map(d => ({
-    d, barre: d.querySelector(".barre span"), compte: d.querySelector(".compte"), passages: Array.from(d.querySelectorAll("li")),
-    chapitres: Array.from(d.querySelectorAll("h4")).map(h => ({ h, n: h.querySelector(".n"), ol: h.nextElementSibling })),
-  }));
+  const livres = Array.from(zone.querySelectorAll(".volet")).map(v => {
+    const lien = zone.querySelector(`.choix a[href="#${v.id}"]`);
+    return {
+      lien, onglet: v.closest(".onglet"), barre: lien.querySelector(".barre span"), compte: lien.querySelector(".compte"), detail: v.querySelector("h3 .n"),
+      passages: Array.from(v.querySelectorAll("li")),
+      chapitres: Array.from(v.querySelectorAll("h4")).map(h => ({ h, n: h.querySelector(".n"), ol: h.nextElementSibling, puce: v.querySelector(`.chapitres a[href="#${h.id}"]`) })),
+    };
+  });
   const pluriel = (n, mot) => `${n}\u00a0${mot}${n > 1 ? "s" : ""}`;
 
   function filtrer() {
@@ -23,25 +27,20 @@
       for (const c of l.chapitres) {
         const k = c.ol.querySelectorAll("li:not([hidden])").length;
         c.n.textContent = k; c.h.hidden = c.ol.hidden = !k;
+        if (c.puce) c.puce.hidden = !k;
       }
-      l.d.hidden = !n;
-      l.compte.innerHTML = `<b>${n}</b> dans ${pluriel(ici.size, "texte")}`;
+      l.lien.classList.toggle("vide", !n);
+      l.compte.textContent = n;
+      l.detail.textContent = `${pluriel(n, "référence")} dans ${pluriel(ici.size, "texte")}`;
       comptes.push(n); total += n;
     }
-    const max = Math.max(1, ...comptes);
-    livres.forEach((l, i) => { l.barre.style.width = `${100 * comptes[i] / max}%`; });
+    livres.forEach((l, i) => {  // la barre se lit dans son Testament
+      const max = Math.max(1, ...comptes.filter((_, j) => livres[j].onglet === l.onglet));
+      l.barre.style.width = `${100 * comptes[i] / max}%`;
+    });
     $("compte").textContent = tous ? "" : total ? `${pluriel(total, "référence")} dans ${pluriel(textes.size, "texte")}` : "Aucune référence.";
-  }
-
-  // « #Rm-13 » : ouvrir le livre où se trouve le chapitre demandé
-  function ouvrir() {
-    const cible = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    const d = cible && cible.closest("details");
-    if (d) { d.open = true; cible.scrollIntoView({ block: "start" }); }
   }
   $("filtres").hidden = false;
   ["de", "a"].forEach(k => $(k).addEventListener("input", filtrer));
   $("ou").addEventListener("change", filtrer);
-  window.addEventListener("hashchange", ouvrir);
-  ouvrir();
 })();
