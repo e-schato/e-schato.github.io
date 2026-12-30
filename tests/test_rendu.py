@@ -113,17 +113,16 @@ def test_totaux_du_catalogue():
 
 
 def test_document_pre_traite_par_claude_non_controle():
-    """2026-12-12 : un livre relu par Claude seul est publié « non contrôlé », même s'il porte quelques
-    décisions humaines ; il ne passe à « oui » que quand plus aucun choix de Claude n'y reste."""
-    def controle(*resp, status=""):
-        r = "".join(f'<respStmt xml:id="{x}"><resp/><name/></respStmt>' for x in resp)
-        c = f'<encodingDesc><editorialDecl><correction status="{status}"><p/></correction></editorialDecl></encodingDesc>' if status else ""
+    """2026-12-12 : un livre corrigé par les outils seuls est publié « non contrôlé », même si une personne y a tranché
+    quelques phrases (respStmt) ; il ne passe à « oui » que si elle a relu toute la normalisation (normalization/@resp)."""
+    def controle(norme="", status=""):
+        r = '<respStmt xml:id="relecture-norm"><resp/><name/></respStmt>'
+        c = (f'<encodingDesc><editorialDecl><correction status="{status or "low"}"><p/></correction>'
+             f'<normalization{f' resp="#{norme}"' if norme else ""}><p/></normalization></editorialDecl></encodingDesc>')
         return construire.metadonnees(ET.fromstring(f'<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title>{r}</titleStmt></fileDesc>{c}'
                                                     '</teiHeader><text><body/></text></TEI>'), Path("x.xml"))["controle"]
-    assert controle("relecture-claude", "relecture-norm") == controle("relecture-claude", "relecture-norm", status="medium") == "non"
-    assert controle("relecture-claude", "relecture-norm", status="high") == "en partie"
-    assert controle("relecture-norm") == controle("relecture-norm", status="high") == "oui"
-    assert controle() == "non" and controle(status="high") == "en partie"
+    assert controle() == controle(status="medium") == controle("relecture-norm", status="medium") == "non"
+    assert controle(status="high") == "en partie" and controle("relecture-norm", status="high") == "oui"
 
 
 def test_manchette_dans_un_paragraphe():
@@ -209,16 +208,16 @@ def test_notice_et_controle():
     """La notice détaillée de l'en-tête, et l'état du contrôle en trois degrés."""
     def lire(status, resp):
         return construire.metadonnees(ET.fromstring(f'''<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title>
-<author><persName>Ronsard</persName> (1524-1585)</author><respStmt xml:id="{resp}"><resp/><name/></respStmt></titleStmt>
+<author><persName>Ronsard</persName> (1524-1585)</author></titleStmt>
 <sourceDesc><bibl type="edition"><title>T</title><publisher>Buon.</publisher><pubPlace cert="low">Paris</pubPlace><date when="1563">1563</date>
 <idno type="OCLC">5</idno></bibl><msDesc><msIdentifier><settlement>Chicago</settlement><repository>Newberry</repository></msIdentifier></msDesc>
 <listBibl type="reproductions"><head>Autres</head><bibl cert="medium"><ref target="https://gallica.bnf.fr/x">Gallica</ref></bibl></listBibl></sourceDesc>
-</fileDesc><encodingDesc><editorialDecl><correction status="{status}"><p/></correction></editorialDecl></encodingDesc></teiHeader>
+</fileDesc><encodingDesc><editorialDecl><correction status="{status}"><p/></correction><normalization{resp}><p/></normalization></editorialDecl></encodingDesc></teiHeader>
 <text><body><pb n="1"/><pb n="1" type="duplicate"/></body></text></TEI>'''), Path("x.xml"))
-    m = lire("high", "relecture-norm")
+    m = lire("high", ' resp="#relecture-norm"')
     assert (m["auteurs"], m["lieu"], m["exemplaire"], m["pages"], m["controle"]) == (["Ronsard (1524-1585)"], "Paris ?", "Chicago, Newberry", 1, "oui")
-    assert lire("high", "relecture-claude")["controle"] == "en partie"
-    assert lire("medium", "relecture-claude")["controle"] == "non"
+    assert lire("high", "")["controle"] == "en partie"
+    assert lire("medium", "")["controle"] == "non"
     h = construire.notice(m)
     assert "Paris ?, Buon, 1563" in h and 'href="https://gallica.bnf.fr/x"' in h and "(à vérifier)" in h
 

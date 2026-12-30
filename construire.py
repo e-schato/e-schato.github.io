@@ -132,9 +132,7 @@ def metadonnees(root, chemin: Path) -> dict:
     publie = next((w for w, t in changes if t.startswith("Publication")), "")
     repris = [w for w, t in changes if t.startswith("Republication") and w > publie]
     correction = root.find(".//t:editorialDecl/t:correction", NS)
-    resp = {x.get(XML_ID) for x in root.iterfind(".//t:respStmt", NS)}
-    # relu automatiquement par Claude, pas encore contrôlé par une personne (respStmt de apply_norm.py)
-    relu_claude, norm_relue = "relecture-claude" in resp, "relecture-norm" in resp
+    norm_relue = root.find(".//t:editorialDecl/t:normalization[@resp]", NS) is not None  # par une personne, d'un bout à l'autre
     transcription_relue = correction is not None and correction.get("status") == "high"
     return {
         "id": ident,
@@ -161,11 +159,9 @@ def metadonnees(root, chemin: Path) -> dict:
         "segments": len(regs),
         "norm_relue": norm_relue,
         "regs_relus": sum(1 for r in regs if r.get("resp") == "#relecture-norm"),
-        "relu_claude": relu_claude,
         "transcription_relue": transcription_relue,
         # contrôlé par une personne : le texte et sa normalisation (oui), la transcription seulement (en partie), rien (non)
-        "controle": "non" if relu_claude and not transcription_relue else "en partie" if relu_claude or (transcription_relue and not norm_relue)
-                    else "oui" if norm_relue else "non",
+        "controle": "non" if not transcription_relue else "oui" if norm_relue else "en partie",
     }
 
 
@@ -708,7 +704,7 @@ def totaux(livres: list[dict]) -> str:
 # contrôle par une personne : classe du badge, explication
 ETATS = {
     "oui": ("oui", "Transcription et normalisation contrôlées par une personne"),
-    "en partie": ("partie", "Transcription contrôlée par une personne ; normalisation relue par un modèle seulement"),
+    "en partie": ("partie", "Transcription contrôlée par une personne ; normalisation faite par les outils"),
     "non": ("non", "Relu par des modèles seulement, pas encore contrôlé par une personne"),
 }
 
