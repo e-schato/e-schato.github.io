@@ -1,4 +1,4 @@
-"""Page d'accueil, balises pour les moteurs de recherche, page Bible, mots proches (demandes du 2026-12-30)."""
+"""Page d'accueil, balises pour les moteurs de recherche, page Explorer, mots proches (demandes du 2026-12-30)."""
 import html
 import json
 import re
@@ -52,7 +52,8 @@ def test_github_et_institutions(site):
     a = lire(site, "index.html")
     assert a.count('href="https://github.com/e-schato"') == 3 and "<svg" in a  # menu, bouton, pied de page
     assert 'src="static/logos/unige.png"' in a and (site / "static/logos/unige.png").exists()
-    assert "Scuola Normale Superiore</a>" in a or "static/logos/sns." in a  # le nom tant que le logo n'est pas fourni
+    assert '<img src="static/logos/sns.png" alt="Scuola Normale Superiore">' in a and (site / "static/logos/sns.png").exists()
+    assert re.search(r'sns\.png"\] \{[^}]*background: #', lire(site, "static/style.css"))  # logo blanc : invisible sans fond
     assert 'href="https://github.com/e-schato"' in lire(site, "libelles/ustc-12.html")
 
 
@@ -69,7 +70,7 @@ def test_donnees_structurees(site):
 
 def test_plan_du_site_et_adresses(site):
     urls = re.findall("<loc>(.*?)</loc>", lire(site, "sitemap.xml"))
-    pages = {str(p.relative_to(site)) for p in site.rglob("*.html")}
+    pages = {str(p.relative_to(site)) for p in site.rglob("*.html")} - {"bible.html"}  # ancienne adresse : mène à explorer.html
     assert {u.removeprefix(referencement.SITE) for u in urls} == {p.removesuffix("index.html") for p in pages}
     for p in pages:
         assert f'<link rel="canonical" href="{referencement.SITE}{p.removesuffix("index.html")}">' in lire(site, p)
@@ -86,9 +87,9 @@ def test_code_de_google(monkeypatch):
     assert "google-site" not in referencement.tete("T", "methode.html")
 
 
-def test_page_bible(site):
-    b = lire(site, "bible.html")
-    assert "2\u00a0références avec leur chapitre, dans 1\u00a0texte sur 1." in b
+def test_page_explorer(site):
+    b = lire(site, "explorer.html")
+    assert "2\u00a0références à la Bible avec leur chapitre, dans 1\u00a0texte sur 1." in b
     assert 'id="Mt-24"' in b and 'id="Rm-13"' in b and "Conte" not in b
     assert 'href="libelles/ustc-12.html#s1"' in b and 'href="libelles/ustc-12.html#s2"' in b
     assert 'data-ou="marge"' in b and 'data-ou="texte"' in b and "p. 3" in b
@@ -97,6 +98,31 @@ def test_page_bible(site):
     assert 'href="#nouveau-testament"' in b and 'data-defaut="Mt"' in b
     assert all(f'id="{x}"' in b for x in re.findall(r'href="#([^"]+)"', b))
     assert "onglets.js" in b and (site / "static/onglets.js").exists()
+    assert "essai" not in b.lower() and '<span class="groupe"' not in b  # un seul groupe d'onglets en ligne : la Bible
+
+
+def test_bible_est_dans_explorer(site):
+    """Demande du 2026-12-30 : une seule rubrique au menu ; l'adresse déjà en ligne mène à la nouvelle page, sans être au plan du site."""
+    menu = lire(site, "index.html").split("</header>")[0]
+    assert 'href="explorer.html">Explorer</a>' in menu and "bible" not in menu.lower()
+    b = lire(site, "bible.html")
+    assert 'location.replace("explorer.html" + location.hash)' in b and 'url=explorer.html"' in b
+    assert "bible.html" not in lire(site, "sitemap.xml")
+
+
+def test_essais_demandes_seulement(site):
+    """Les onglets à l'essai ne viennent que si on les demande, et la construction en ligne ne les demande pas."""
+    import inspect
+    assert inspect.signature(construire.construire).parameters["essais"].default is None
+    for f in (Path(construire.__file__).parent / ".github" / "workflows").glob("*.yml"):
+        assert "--essais" not in f.read_text(encoding="utf-8")
+
+
+def test_groupes_d_onglets():
+    import onglets
+    h = onglets.onglets([("Un", [("a", "A", "x")], "<p>avant</p>", ""), ("Deux", [("b", "B", "y")], "", "<p>après</p>")])
+    assert h.count('class="groupe-onglets"') == 2 and h.index("avant") < h.index('id="a"') < h.index('id="b"') < h.index("après")
+    assert '<span class="groupe" role="presentation">Deux</span>' in h
 
 
 def test_accueil_en_trois_parties(site):

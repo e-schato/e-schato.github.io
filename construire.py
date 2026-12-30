@@ -7,7 +7,7 @@ Chaque corpus est un dossier de TEI (*.xml, ou <id>/<id>.tei.xml). Le site produ
     index.html                 accueil
     methode.html               chaîne de traitement
     recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
-    bible.html                 références bibliques relevées dans les textes (references.py)
+    explorer.html              références bibliques relevées dans les textes (references.py)
     sitemap.xml, robots.txt    pour les moteurs de recherche, avec les données structurées de chaque page (referencement.py)
     <corpus>/index.html        catalogue
     <corpus>/<id>.html         édition : texte normalisé ou diplomatique, fac-similé IIIF
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import importlib
 import json
 import re
 import shutil
@@ -401,14 +402,14 @@ def references_bibliques(root) -> list[dict]:
 ABREGES = {"S": "Sam.", "R": "Rois", "P": "Par.", "E": "Esd.", "M": "Mac."}  # livres réunis sur une ligne : « 1 Sam. 15 »
 
 
-def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
-    """citations : (corpus, métadonnées du texte, référence). Tableau par livre de la Bible, dans l'ordre du canon."""
+def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: list[tuple] = ()) -> str:
+    """citations : (corpus, métadonnées du texte, référence), rangées par livre de la Bible, dans l'ordre du canon. autres : groupes d'onglets de plus (onglets.py)."""
     par_livre: dict[str, list] = {}
     for c in citations:
         par_livre.setdefault(c[2]["livre"], []).append(c)
     if not citations:
         return """
-<section class="colonne"><h1>La Bible dans les textes</h1><p class="chapeau">Aucune référence relevée pour l'instant.</p></section>"""
+<section class="colonne"><h1>Explorer</h1><p class="chapeau">Aucune référence biblique relevée pour l'instant.</p></section>"""
     plus_cites = Counter((c[2]["livre"], c[2]["partie"], c[2]["chapitre"]) for c in citations).most_common(12)
 
     def marquer(extrait: str, ref: dict) -> str:
@@ -451,23 +452,34 @@ def page_bible(citations: list[tuple[str, dict, dict]], textes: int) -> str:
             parties.append((ident, partie, onglets.liste_et_passages([("", l)], max(l, key=lambda x: x["n"])["id"])))
     puces = " ".join(f'<a class="mot" href="#{c}-{part}{n}">{esc(references.Ref(c, part, n, 0, 0, 0).lieu)}</a> <span class="n">{k}</span>' for (c, part, n), k in plus_cites)
     qui = len({c[1]["id"] for c in citations})
-    return f"""
-<section class="large bible" id="bible">
-  <h1>La Bible dans les textes</h1>
-  <p class="chapeau">{compter(len(citations), "référence")} avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.</p>
+    avant = f"""
+  <p class="chapeau">{compter(len(citations), "référence")} à la Bible avec leur chapitre, dans {compter(qui, "texte")} sur {textes}. Choisissez un livre pour lire les passages.</p>
   <p class="aussi">Chapitres les plus cités : {puces}</p>
   <div class="filtre" id="filtres" hidden>
     <label>Années <input type="number" id="de" min="1450" max="1700" placeholder="1560" aria-label="Première année"></label>
     <label>à <input type="number" id="a" min="1450" max="1700" placeholder="1600" aria-label="Dernière année"></label>
     <label>Où <select id="ou"><option value="">partout</option><option value="texte">dans le texte</option><option value="marge">en marge</option></select></label>
     <span id="compte" aria-live="polite"></span>
-  </div>
-  {onglets.onglets(parties)}
+  </div>"""
+    apres = """
   <h2 class="rubrique">Comment ce relevé est fait</h2>
   <p>Les références sont repérées automatiquement, dans la forme imprimée : « Matth. 24 », « 1. Cor. 6. v. 15 », « au septiesme chapitre
   d'Osee ». Les citations sans chapitre et les allusions n'y sont pas. Une référence n'est gardée que si le livre a bien ce chapitre ; quelques erreurs
-  restent possibles. Les livres des Rois portent le numéro donné par l'imprimé : dans la Vulgate, « 1 Rois » est le premier livre de Samuel.</p>
+  restent possibles. Les livres des Rois portent le numéro donné par l'imprimé : dans la Vulgate, « 1 Rois » est le premier livre de Samuel.</p>"""
+    return f"""
+<section class="large explorer" id="explorer">
+  <h1>Explorer</h1>
+  {onglets.onglets([("Bible", parties, avant, apres), *autres])}
 </section>"""
+
+
+def page_deplacee(vers: str, titre: str) -> str:
+    """Ancienne adresse déjà en ligne : mène à la nouvelle, avec l'endroit demandé (#…)."""
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>{esc(titre)}</title><link rel="canonical" href="{ref_web.SITE}{vers}">
+<script>location.replace("{vers}" + location.hash)</script><meta http-equiv="refresh" content="0; url={vers}"></head>
+<body><p>Cette page est maintenant ici : <a href="{vers}">{esc(titre)}</a>.</p></body></html>
+"""
 
 
 def compter(x: int, mot: str) -> str:
@@ -516,7 +528,7 @@ def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = ()
     """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« libelles/index.html ») ; page : adresse de la page elle-même."""
     js = "".join(f'<script src="{racine}static/{s}" defer></script>' for s in scripts)
     menu = ([(f"{nom}/index.html", conf["menu"]) for nom, conf in CORPUS.items()]
-            + [("recherche.html", "Rechercher"), ("bible.html", "Bible"), ("methode.html", "Méthode")])
+            + [("recherche.html", "Rechercher"), ("explorer.html", "Explorer"), ("methode.html", "Méthode")])
     liens = "\n    ".join(f"""<a href="{racine}{url}"{' aria-current="true"' if url == ici else ''}>{esc(nom)}</a>""" for url, nom in menu)
     return f"""<!DOCTYPE html>
 <html lang="fr">
@@ -816,13 +828,15 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------- construction
-def construire(sources: dict[str, Path], sortie: Path) -> None:
+def construire(sources: dict[str, Path], sortie: Path, essais=None) -> None:
+    """essais : module qui ajoute des onglets à la page Explorer (« --essais »), pour relire en local."""
     if sortie.exists():
         shutil.rmtree(sortie)
     shutil.copytree(ICI / "static", sortie / "static", ignore=shutil.ignore_patterns(".*"))
     corpus: dict[str, list[dict]] = {}
     index: list[dict] = []
     citations: list[tuple[str, dict, dict]] = []
+    relevees: list[tuple] = []
     plan: list[tuple[str, str]] = []  # adresses pour sitemap.xml
 
     def ecrire(page: str, titre: str, contenu: str, scripts=(), classe="", ici="", maj="", description="", donnees=None) -> None:
@@ -852,6 +866,8 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
             livres.append(m)
             index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
                           "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
+            if essais:
+                relevees.append((nom, m, *essais.relever(index[-1]["phrases"])))
             citations += [(nom, m, c) for c in references_bibliques(root)]
         corpus[nom] = livres
         ecrire(catalogue, titre, page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", catalogue,
@@ -863,8 +879,9 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
     ecrire("index.html", TITRE, page_accueil(corpus), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
     ecrire("methode.html", f"Méthode — {PROJET}", page_methode(), ici="methode.html",
            description="Comment les éditions sont faites, de l'image à la TEI : mise en page, reconnaissance du texte, relecture, normalisation. Données à télécharger.")
-    ecrire("bible.html", f"La Bible dans les textes — {PROJET}", page_bible(citations, len(tous)), ("onglets.js", "bible.js"), "page-bible", "bible.html", maj,
-           "Références bibliques relevées dans des libelles français du XVIe siècle, livre par livre et chapitre par chapitre, avec les passages.")
+    ecrire("explorer.html", f"Explorer — {PROJET}", page_explorer(citations, len(tous), essais.groupes(relevees, abreger) if essais else ()),
+           ("onglets.js", "bible.js"), "page-explorer", "explorer.html", maj, "Références bibliques relevées dans des libelles français du XVIe siècle, livre par livre et chapitre par chapitre, avec les passages.")
+    (sortie / "bible.html").write_text(page_deplacee("explorer.html", f"Explorer — {PROJET}"), encoding="utf-8")
     index.sort(key=ordre)
     index_recherche.ecrire(sortie / "static" / "recherche", index, voisins.calculer([[p[2] for p in t["phrases"]] for t in index]))
     ecrire("recherche.html", f"Rechercher — {PROJET}", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche", "recherche.html",
@@ -880,6 +897,7 @@ def main():
     ap.add_argument("--corpus", action="append", default=[], metavar="NOM=DOSSIER",
                     help="corpus à publier (répétable) ; par défaut, les dépôts voisins")
     ap.add_argument("--sortie", type=Path, default=ICI / "_site")
+    ap.add_argument("--essais", action="store_true", help="ajoute les onglets à l'essai (essais.py, hors du dépôt) : pour relire en local")
     args = ap.parse_args()
     sources = {}
     for c in args.corpus:
@@ -895,7 +913,7 @@ def main():
                 print(f"{nom} : dépôt du corpus vide, prototype construit avec les TEI de travail ({PROTOTYPE[nom]})",
                       file=sys.stderr)
                 sources[nom] = PROTOTYPE[nom]
-    construire(sources, args.sortie)
+    construire(sources, args.sortie, importlib.import_module("essais") if args.essais else None)
 
 
 if __name__ == "__main__":

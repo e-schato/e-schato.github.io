@@ -15,6 +15,7 @@
   function montrer(el, defiler) {
     const panneau = (el && el.closest(".onglet")) || panneaux[0], volet = el && el.closest(".volet");
     panneaux.forEach((p, i) => { p.hidden = p !== panneau; onglets[i].setAttribute("aria-selected", p === panneau); onglets[i].tabIndex = p === panneau ? 0 : -1; });
+    document.querySelectorAll(".groupe-onglets").forEach(g => { g.hidden = !g.contains(panneau); });
     if (volet) {
       choisir(volet.closest(".choisir"), volet);
       const etroit = matchMedia("(max-width: 820px)").matches;

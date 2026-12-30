@@ -1,4 +1,4 @@
-"""Pages à onglets (page Bible) : une liste à gauche, les passages de l'entrée choisie à droite. Sans JavaScript, tout est affiché à la suite
+"""Page à onglets (Explorer) : une liste à gauche, les passages de l'entrée choisie à droite. Sans JavaScript, tout est affiché à la suite
 et la liste mène aux passages ; static/onglets.js n'en montre qu'une partie à la fois."""
 from __future__ import annotations
 
@@ -9,10 +9,14 @@ def esc(s) -> str:
     return html.escape(str(s or ""), quote=True)
 
 
-def onglets(liste: list[tuple[str, str, str]]) -> str:
-    """liste : (identifiant, titre, contenu)."""
-    return ('<div class="onglets" role="tablist">' + "".join(f'<a role="tab" id="onglet-{i}" href="#{i}" aria-controls="{i}">{esc(t)}</a>' for i, t, _ in liste) + "</div>"
-            + "".join(f'<section class="onglet" role="tabpanel" id="{i}" aria-labelledby="onglet-{i}">{c}</section>' for i, _, c in liste))
+def onglets(groupes: list[tuple[str, list[tuple[str, str, str]], str, str]]) -> str:
+    """groupes : (nom, onglets (identifiant, titre, contenu), avant, après). « avant » et « après » accompagnent tous les onglets du groupe ;
+    le nom du groupe n'est écrit que s'il y en a plusieurs."""
+    barre = "".join((f'<span class="groupe" role="presentation">{esc(g)}</span>' if len(groupes) > 1 else "")
+                    + "".join(f'<a role="tab" id="onglet-{i}" href="#{i}" aria-controls="{i}">{esc(t)}</a>' for i, t, _ in l) for g, l, _, _ in groupes)
+    return f'<div class="onglets" role="tablist">{barre}</div>' + "".join(
+        '<div class="groupe-onglets">' + avant + "".join(f'<section class="onglet" role="tabpanel" id="{i}" aria-labelledby="onglet-{i}">{c}</section>' for i, _, c in l)
+        + apres + "</div>" for _, l, avant, apres in groupes)
 
 
 def liste_et_passages(groupes: list[tuple[str, list[dict]]], defaut: str = "") -> str:

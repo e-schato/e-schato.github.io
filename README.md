@@ -7,7 +7,7 @@ Le site est statique, sans framework : un script Python (`construire.py`) transf
 ## Pages
 
 - **Accueil** : la recherche dans tous les textes à gauche, les corpus à droite, puis la présentation du projet. Le menu suit `CORPUS` (en haut de `construire.py`) : un corpus encore vide y mène à une page « à venir ».
-- **Bible** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre (voir plus bas).
+- **Explorer** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre, un onglet par Testament (voir plus bas).
 - **Méthode** : la chaîne de traitement, de l'image à la TEI, et les dépôts de données.
 - **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
 - **Édition** de chaque texte :
@@ -48,11 +48,11 @@ Pour l'activer, aller dans *Settings → Pages → Source* et choisir « GitHub 
 
 ## Licence
 
-Éditions (TEI et pages) sous licence CC BY 4.0. Les fac-similés restent diffusés par les bibliothèques, à leurs conditions.
+Éditions (TEI et pages) sous licence CC BY 4.0. Les fac-similés restent diffusés par les bibliothèques, à leurs conditions. Les logos des institutions (`static/logos/`) ne sont pas couverts par cette licence.
 
 ## À compléter
 
-Logo de la Scuola Normale Superiore : le déposer dans `static/logos/` sous le nom `sns.svg` ou `sns.png` ; il remplace alors le nom sur l'accueil. Manière de citer.
+Manière de citer.
 
 ## Moteurs de recherche
 

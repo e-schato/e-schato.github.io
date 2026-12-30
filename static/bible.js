@@ -1,7 +1,7 @@
-// e-Schato — page « Bible » : filtres (années, texte ou marge). Sans JavaScript, tout est affiché.
+// e-Schato — Explorer, références bibliques : filtres (années, texte ou marge). Sans JavaScript, tout est affiché.
 (function () {
-  const $ = id => document.getElementById(id), zone = $("bible");
-  if (!zone || !$("filtres")) return;
+  const $ = id => document.getElementById(id), zone = $("filtres") && $("filtres").closest(".groupe-onglets");
+  if (!zone) return;
   const livres = Array.from(zone.querySelectorAll(".volet")).map(v => {
     const lien = zone.querySelector(`.choix a[href="#${v.id}"]`);
     return {
