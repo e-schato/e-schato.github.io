@@ -660,6 +660,10 @@ def page_methode() -> str:
     <li>Au survol d'un passage normalisé, la forme diplomatique s'affiche.</li>
     <li>La case « Signaler l'incertain » marque les passages où les modèles ne sont pas d'accord.</li>
   </ul>
+  <h2 class="rubrique">Le résumé et le plan</h2>
+  <p>La notice de chaque texte donne un résumé de quelques lignes. Il est écrit par un modèle, Claude, d'après le texte lu en entier,
+  puis vérifié sur ce texte par un second passage du modèle. Tant qu'une personne ne l'a pas relu, il porte la mention « Résumé automatique, non relu ».
+  Le plan reprend les titres de section de l'imprimé ; chacun mène à son passage.</p>
   <p>Les éditions (TEI et pages du site) sont publiées sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>.</p>
   <h2 class="rubrique">Données à télécharger</h2>
   <ul class="liste">{depots}</ul>
