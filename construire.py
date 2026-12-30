@@ -22,6 +22,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from lxml import etree
 
@@ -38,12 +39,14 @@ CORPUS = {
     "libelles": {
         "dossier": ICI.parent / "corpus-libelles" / "tei",
         "titre": "Libelles",
+        "menu": "Libelles",
         "presentation": "Pièces d'actualité imprimées pendant les guerres de Religion : déclarations, "
                         "arrêts, lettres, discours et pamphlets.",
     },
     "sermons": {
         "dossier": ICI.parent / "corpus-sermons" / "tei",
         "titre": "Sermons catholiques",
+        "menu": "Sermons",
         "presentation": "Sermons de prédicateurs catholiques, en français et en latin, imprimés en France "
                         "entre 1562 et 1595.",
     },
@@ -378,8 +381,11 @@ def page_recherche() -> str:
 
 
 # --------------------------------------------------------------------------- gabarits
-def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = (), classe: str = "") -> str:
+def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = (), classe: str = "", ici: str = "") -> str:
+    """Page complète. ici : adresse de la rubrique du menu où l'on se trouve (« libelles/index.html »)."""
     js = "".join(f'<script src="{racine}static/{s}" defer></script>' for s in scripts)
+    menu = [(f"{nom}/index.html", conf["menu"]) for nom, conf in CORPUS.items()] + [("recherche.html", "Rechercher"), ("methode.html", "Méthode")]
+    liens = "\n    ".join(f"""<a href="{racine}{url}"{' aria-current="true"' if url == ici else ''}>{esc(nom)}</a>""" for url, nom in menu)
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -393,9 +399,7 @@ def gabarit(titre: str, racine: str, contenu: str, scripts: tuple[str, ...] = ()
 <header class="bandeau">
   <a class="marque" href="{racine}index.html"><span class="e">e-</span>schato</a>
   <nav>
-    <a href="{racine}libelles/index.html">Libelles</a>
-    <a href="{racine}recherche.html">Rechercher</a>
-    <a href="{racine}methode.html">Méthode</a>
+    {liens}
   </nav>
 </header>
 <main>
@@ -420,29 +424,33 @@ def page_accueil(corpus: dict[str, list[dict]]) -> str:
             span = f" · {annees[0]}–{annees[-1]}" if annees else ""
             cartes.append(f"""<a class="carte" href="{nom}/index.html">
   <h3>{esc(conf['titre'])}</h3><p>{esc(conf['presentation'])}</p>
-  <p class="carte-chiffres">{len(livres)} textes{span}</p></a>""")
+  <p class="carte-chiffres">{totaux(livres)}{span}</p></a>""")
         else:
-            cartes.append(f"""<div class="carte a-venir">
+            cartes.append(f"""<a class="carte a-venir" href="{nom}/index.html">
   <h3>{esc(conf['titre'])}</h3><p>{esc(conf['presentation'])}</p>
-  <p class="carte-chiffres">À venir</p></div>""")
+  <p class="carte-chiffres">À venir</p></a>""")
+    exemples = ", ".join(f'<a href="recherche.html?q={quote(q)}">{esc(q)}</a>' for q in ("jugement", "Antéchrist", "« fin du monde »"))
     return f"""
+<div class="moities">
 <section class="accroche">
   <h1><span class="e">e-</span>schato</h1>
   <p class="sous-titre">Eschatologie et présence de l'Apocalypse dans les textes du XVIe siècle</p>
   <form class="champ-recherche" action="recherche.html" role="search">
-    <input type="search" name="q" aria-label="Mots à chercher dans tous les textes" placeholder="Chercher un mot" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input type="search" name="q" aria-label="Mots à chercher dans tous les textes" placeholder="Chercher dans les textes" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button type="submit">Chercher</button>
   </form>
+  <p class="aide">Par exemple : {exemples}.</p>
 </section>
+<section class="corpus">
+  <h2 class="rubrique">Corpus</h2>
+  <div class="cartes">{''.join(cartes)}</div>
+</section>
+</div>
 <section class="colonne">
   <p class="chapeau">e-schato étudie la manière dont la fin des temps et l'Apocalypse traversent les textes
   imprimés en France au XVIe siècle. Le site publie les corpus du projet en édition numérique :
   chaque texte se lit en version normalisée ou diplomatique, à côté de la numérisation de l'exemplaire.</p>
   <p class="a-completer">Présentation scientifique du projet : à compléter.</p>
-</section>
-<section class="colonne">
-  <h2 class="rubrique">Corpus</h2>
-  <div class="cartes">{''.join(cartes)}</div>
 </section>"""
 
 
@@ -655,13 +663,14 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
         shutil.copy(f, sortie / "static" / f.name)
     corpus: dict[str, list[dict]] = {}
     index: list[dict] = []
-    for nom, dossier in sources.items():
-        fichiers = trouver_tei(dossier)
+    for nom in CORPUS:  # tous les corpus du menu, même sans texte : le lien ne doit pas mener à une erreur 404
+        fichiers = trouver_tei(sources[nom]) if nom in sources else []
         if not fichiers:
-            print(f"{nom} : aucune TEI dans {dossier}", file=sys.stderr)
-            (sortie / nom).mkdir(parents=True)  # le lien du bandeau ne doit pas mener à une erreur 404
+            if nom in sources:
+                print(f"{nom} : aucune TEI dans {sources[nom]}", file=sys.stderr)
+            (sortie / nom).mkdir(parents=True)
             (sortie / nom / "index.html").write_text(
-                gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_a_venir(nom)), encoding="utf-8")
+                gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_a_venir(nom), ici=f"{nom}/index.html"), encoding="utf-8")
             continue
         (sortie / nom / "tei").mkdir(parents=True)
         livres = []
@@ -671,7 +680,7 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
             r = Rendu()
             corps = r.corps(root)
             (sortie / nom / f"{m['id']}.html").write_text(
-                gabarit(f"{m['titre']} — e-schato", "../", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte"),
+                gabarit(f"{m['titre']} — e-schato", "../", page_texte(nom, m, corps, r.pages), ("commun.js", "texte.js"), "page-texte", f"{nom}/index.html"),
                 encoding="utf-8")
             shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
             livres.append(m)
@@ -679,14 +688,14 @@ def construire(sources: dict[str, Path], sortie: Path) -> None:
                           "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
         corpus[nom] = livres
         (sortie / nom / "index.html").write_text(
-            gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_catalogue(nom, livres), ("commun.js", "catalogue.js")),
+            gabarit(f"{CORPUS[nom]['titre']} — e-schato", "../", page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", f"{nom}/index.html"),
             encoding="utf-8")
         print(f"{nom} : {len(livres)} textes")
     (sortie / "index.html").write_text(gabarit("e-schato", "", page_accueil(corpus), (), "page-accueil"), encoding="utf-8")
-    (sortie / "methode.html").write_text(gabarit("Méthode — e-schato", "", page_methode()), encoding="utf-8")
+    (sortie / "methode.html").write_text(gabarit("Méthode — e-schato", "", page_methode(), ici="methode.html"), encoding="utf-8")
     index_recherche.ecrire(sortie / "static" / "recherche", sorted(index, key=ordre))
     (sortie / "recherche.html").write_text(
-        gabarit("Rechercher — e-schato", "", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche"),
+        gabarit("Rechercher — e-schato", "", page_recherche(), ("commun.js", "recherche/livres.js", "recherche.js"), "page-recherche", "recherche.html"),
         encoding="utf-8")
     (sortie / ".nojekyll").write_text("", encoding="utf-8")
     print(f"site écrit dans {sortie}")

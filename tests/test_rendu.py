@@ -226,3 +226,21 @@ def test_page_en_double_montree_une_fois():
     r = construire.Rendu()
     r.corps(ET.fromstring(f'<TEI xmlns="{TEI}"><text><body><p>a<pb n="1"/>b<pb n="1" type="duplicate"/>c</p></body></text></TEI>'))
     assert [p["n"] for p in r.pages] == ["1"]
+
+
+def test_menu_et_accueil_montrent_tous_les_corpus(tmp_path):
+    """Le menu et l'accueil présentent chaque corpus, même encore vide, et aucun de leurs liens ne mène à une page absente."""
+    import re
+    from construire import CORPUS, construire
+    construire({}, tmp_path / "site")
+    accueil = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    menu, corps = accueil.split("<nav>")[1].split("</nav>")
+    for nom, conf in CORPUS.items():
+        assert f'<a href="{nom}/index.html">{conf["menu"]}</a>' in menu
+        assert f'href="{nom}/index.html"' in corps
+        page = (tmp_path / "site" / nom / "index.html").read_text(encoding="utf-8")
+        assert f'<a href="../{nom}/index.html" aria-current="true">' in page and page.count("aria-current") == 1
+    for lien in re.findall(r'href="(?!https?:)([^"?]+)', accueil):
+        assert (tmp_path / "site" / lien).exists(), lien
+    # la recherche d'abord, les corpus à côté : les deux moitiés de l'accueil
+    assert accueil.index('class="moities"') < accueil.index('class="accroche"') < accueil.index('class="corpus"') < accueil.index("chapeau")

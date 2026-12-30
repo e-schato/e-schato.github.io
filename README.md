@@ -6,7 +6,7 @@ Le site est statique, sans framework : un script Python (`construire.py`) transf
 
 ## Pages
 
-- **Accueil** : présentation du projet et des corpus.
+- **Accueil** : la recherche dans tous les textes à gauche, les corpus à droite, puis la présentation du projet. Le menu suit `CORPUS` (en haut de `construire.py`) : un corpus encore vide y mène à une page « à venir ».
 - **Méthode** : la chaîne de traitement, de l'image à la TEI.
 - **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
 - **Édition** de chaque texte :
