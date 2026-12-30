@@ -330,3 +330,11 @@ def test_notice_a_droite_du_texte():
     corps = section.find("div[@class='corps']")
     assert [e.get("class").split()[0] for e in corps] == ["outils", "edition"]
     assert "min-content, .00001fr" in CSS  # sans « min-content », le fac-similé recouvre le bas de la notice
+
+
+def test_ascenseur_visible():
+    """2026-12-30 : macOS cache l'ascenseur ; on ne voyait pas que la liste du plan se fait défiler. Vaut pour toute liste qui défile."""
+    listes = re.findall(r"^([^{}\n]+?) \{[^}]*overflow(?:-[xy])?: auto", CSS, re.M)
+    assert len(listes) >= 3
+    barre = re.search(r":is\((.*?)\)::-webkit-scrollbar-thumb", CSS)[1].split(", ")
+    assert set(listes) <= set(barre)

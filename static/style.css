@@ -155,7 +155,7 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 .onglet { padding-top: 1rem; scroll-margin-top: var(--barre); }
 .choisir { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 0 2.2rem; align-items: start; }
 .choix { list-style: none; margin: 0; padding: 0; }
-.a-onglets .choix { position: sticky; top: var(--barre); max-height: calc(100vh - var(--barre) - .8rem); overflow-y: auto; }
+.a-onglets .choix { position: sticky; top: var(--barre); max-height: calc(100vh - var(--barre) - .8rem); overflow-y: auto; padding-right: .4rem; }
 .choix .groupe { font-weight: 600; margin: .8rem 0 .15rem; padding-left: .5rem; }
 .choix .groupe:first-child { margin-top: 0; }
 .choix a {
@@ -438,6 +438,20 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
 .ici [hidden] { display: none; }
 #ici-n { color: var(--encre-douce); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* ascenseur toujours visible : macOS le cache, et la liste paraît seulement coupée. Firefox et les téléphones n'obéissent pas :
+   une ombre, en haut ou en bas, dit qu'il reste quelque chose de ce côté */
+:is(.plan ol, .a-onglets .choix, .defile)::-webkit-scrollbar { width: .55rem; height: .55rem; }
+:is(.plan ol, .a-onglets .choix, .defile)::-webkit-scrollbar-track { background: var(--filet); border-radius: 1rem; }
+:is(.plan ol, .a-onglets .choix, .defile)::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--encre-douce) 65%, var(--papier)); border-radius: 1rem; }
+.plan ol, .a-onglets .choix {
+  --ombre: color-mix(in srgb, var(--encre) 22%, transparent);
+  background:
+    linear-gradient(var(--papier) 40%, transparent) top / 100% 2rem no-repeat local,
+    linear-gradient(transparent, var(--papier) 60%) bottom / 100% 2rem no-repeat local,
+    linear-gradient(var(--ombre), transparent) top / 100% .5rem no-repeat scroll,
+    linear-gradient(transparent, var(--ombre)) bottom / 100% .5rem no-repeat scroll;
+}
+
 /* notice */
 .notice { font-family: var(--sans); font-size: .82rem; margin: .5rem 0; }
 @media (min-width: 901px) { .notice { margin-top: 1.6rem; } }  /* à hauteur du fil d'Ariane */
@@ -448,7 +462,7 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
 
 /* plan du texte, à la fin de la notice, après le résumé */
 .notice .plan summary { color: var(--rubrique); }
-.plan ol { list-style: none; margin: .4rem 0 .2rem; padding: 0; max-height: 19rem; overflow-y: auto; }
+.plan ol { list-style: none; margin: .4rem 0 .2rem; padding: 0 .7rem 0 0; max-height: 19rem; overflow-y: auto; }
 .plan li { padding: .12rem 0; }
 .plan a { color: var(--encre); text-decoration: none; }
 .plan a:hover { color: var(--rubrique); text-decoration: underline; }
@@ -482,7 +496,7 @@ mark { background: var(--trouve); color: inherit; padding: 0 .05em; border-radiu
   .onglets .groupe small { display: inline; margin-left: .3rem; }
   .onglets .rangee:not(:last-child) { margin-bottom: .4rem; }
   .choisir { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
-  .a-onglets .choix { position: static; max-height: none; overflow: visible; }
+  .a-onglets .choix { position: static; max-height: none; overflow: visible; padding-right: 0; background: none; }
   .choix { columns: 2; column-gap: .8rem; }
   .choix li { break-inside: avoid; }
   .choix .groupe { break-after: avoid; }
