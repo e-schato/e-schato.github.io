@@ -7,7 +7,7 @@ Le site est statique, sans framework : un script Python (`construire.py`) transf
 ## Pages
 
 - **Accueil** : la recherche dans tous les textes à gauche, les corpus à droite, puis la présentation du projet. Le menu suit `CORPUS` (en haut de `construire.py`) : un corpus encore vide y mène à une page « à venir ».
-- **Explorer** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre, un onglet par Testament (voir plus bas).
+- **Explorer** : les références bibliques relevées dans les textes, livre par livre et chapitre par chapitre, un onglet par Testament (voir plus bas). Cinq autres onglets sont à l'essai : figures bibliques, lexique, les deux dimensions, dans le temps, textes. Les mots cherchés pour chaque thème sont dans `themes.py`, et la page les affiche.
 - **Méthode** : la chaîne de traitement, de l'image à la TEI, et les dépôts de données.
 - **Catalogue** de chaque corpus : année, titre, auteur, imprimeur, n° USTC, nombre de pages, contrôle (oui, en partie, non). Le tableau se filtre et se trie.
 - **Édition** de chaque texte :

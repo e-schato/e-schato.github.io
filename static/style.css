@@ -180,6 +180,39 @@ a.carte:hover { border-color: var(--rubrique); transform: translateY(-2px); }
 .explorer mark { background: var(--trouve); color: inherit; }
 [hidden] { display: none !important; }
 
+/* --- page Explorer : figures et lexique --------------------------------- */
+.explorer .avis { font-family: var(--sans); font-size: .85rem; border-left: 3px solid var(--rubrique); padding: .3rem .8rem; background: var(--papier-2); }
+.explorer .cherche, .explorer .formes { font-family: var(--sans); font-size: .82rem; color: var(--encre-douce); margin: 0 0 .4rem; max-width: 44rem; }
+.explorer .formes { margin-bottom: .9rem; }
+.explorer table { border-collapse: collapse; font-size: .9rem; }
+.explorer thead small, .croix small { display: block; font-family: var(--sans); font-size: .72rem; font-weight: 400; color: var(--encre-douce); }
+.explorer .cote { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
+.explorer .cote .aide { flex: 1 1 16rem; max-width: 24rem; }
+.croix th { font-weight: 400; text-align: left; padding: .5rem .9rem .5rem 0; max-width: 15rem; vertical-align: bottom; }
+.croix td { border: 1px solid var(--filet); padding: .7rem 1.2rem; text-align: center; }
+.croix thead td { border: 0; }
+.croix thead th { padding: .3rem .8rem; text-align: center; }
+.croix td b { display: block; font-size: 1.5rem; line-height: 1.2; }
+.croix td span { font-family: var(--sans); font-size: .78rem; color: var(--encre-douce); }
+.croix tbody tr:first-child td:first-of-type { background: color-mix(in srgb, var(--rubrique) 12%, transparent); }
+.defile { overflow-x: auto; }
+.chaleur th a, .profils th a { color: inherit; text-decoration: none; }
+.chaleur th a:hover, .profils th a:hover { color: var(--rubrique); }
+.chaleur th { font-weight: 400; text-align: left; padding: .25rem .8rem .25rem 0; white-space: nowrap; }
+.chaleur thead th { text-align: center; padding: .25rem .5rem; font-family: var(--sans); font-size: .8rem; }
+.chaleur td { text-align: center; font-family: var(--sans); font-size: .8rem; font-variant-numeric: tabular-nums; min-width: 3.6rem; padding: .3rem; border: 2px solid var(--papier); }
+.chaleur tbody td { background: color-mix(in srgb, var(--rubrique) calc(var(--p) * 75%), var(--papier-2)); }
+.profils th { font-weight: 400; text-align: left; padding: .3rem .8rem .3rem 0; }
+.profils tbody tr { border-top: 1px solid var(--filet); }
+.profils tbody a { color: var(--encre); text-decoration: none; }
+.profils tbody a:hover { text-decoration: underline; }
+.profils .n { font-family: var(--sans); font-size: .75rem; color: var(--encre-douce); }
+.profils thead th { vertical-align: bottom; padding: 0; height: 12.5rem; width: 1.9rem; }
+.profils thead th span { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--sans); font-size: .75rem; white-space: nowrap; }
+.profils .dens { font-family: var(--sans); font-size: .8rem; text-align: right; padding-right: .6rem; font-variant-numeric: tabular-nums; }
+.profils .pt { text-align: center; padding: 0; }
+.profils .pt i { display: inline-block; border-radius: 50%; background: var(--rubrique); width: calc(.35rem + var(--t) * 1.1rem); height: calc(.35rem + var(--t) * 1.1rem); vertical-align: middle; }
+
 /* --- méthode ----------------------------------------------------------- */
 .etapes { counter-reset: etape; list-style: none; padding: 0; }
 .etapes li { counter-increment: etape; position: relative; padding-left: 3rem; margin-bottom: 1.4rem; }

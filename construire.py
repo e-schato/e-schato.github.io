@@ -7,7 +7,7 @@ Chaque corpus est un dossier de TEI (*.xml, ou <id>/<id>.tei.xml). Le site produ
     index.html                 accueil
     methode.html               chaîne de traitement
     recherche.html             recherche dans tous les textes (index : static/recherche/, voir index_recherche.py)
-    explorer.html              références bibliques relevées dans les textes (references.py)
+    explorer.html              références bibliques (references.py), figures et lexique des derniers temps (themes.py)
     sitemap.xml, robots.txt    pour les moteurs de recherche, avec les données structurées de chaque page (referencement.py)
     <corpus>/index.html        catalogue
     <corpus>/<id>.html         édition : texte normalisé ou diplomatique, fac-similé IIIF
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import importlib
 import json
 import re
 import shutil
@@ -34,6 +33,7 @@ import index_recherche
 import onglets
 import references
 import referencement as ref_web
+import themes
 import voisins
 from index_recherche import plier  # noqa: F401 (forme de recherche, employée aussi par les tests)
 from referencement import GITHUB, INSTITUTIONS, PROJET, TITRE
@@ -828,8 +828,7 @@ def page_texte(nom: str, m: dict, corps: str, pages: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------- construction
-def construire(sources: dict[str, Path], sortie: Path, essais=None) -> None:
-    """essais : module qui ajoute des onglets à la page Explorer (« --essais »), pour relire en local."""
+def construire(sources: dict[str, Path], sortie: Path) -> None:
     if sortie.exists():
         shutil.rmtree(sortie)
     shutil.copytree(ICI / "static", sortie / "static", ignore=shutil.ignore_patterns(".*"))
@@ -866,8 +865,7 @@ def construire(sources: dict[str, Path], sortie: Path, essais=None) -> None:
             livres.append(m)
             index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
                           "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
-            if essais:
-                relevees.append((nom, m, *essais.relever(index[-1]["phrases"])))
+            relevees.append((nom, m, *themes.relever(index[-1]["phrases"])))
             citations += [(nom, m, c) for c in references_bibliques(root)]
         corpus[nom] = livres
         ecrire(catalogue, titre, page_catalogue(nom, livres), ("commun.js", "catalogue.js"), "", catalogue,
@@ -879,8 +877,8 @@ def construire(sources: dict[str, Path], sortie: Path, essais=None) -> None:
     ecrire("index.html", TITRE, page_accueil(corpus), (), "page-accueil", maj=maj, donnees=ref_web.accueil((annees[0], annees[-1]) if annees else None, maj))
     ecrire("methode.html", f"Méthode — {PROJET}", page_methode(), ici="methode.html",
            description="Comment les éditions sont faites, de l'image à la TEI : mise en page, reconnaissance du texte, relecture, normalisation. Données à télécharger.")
-    ecrire("explorer.html", f"Explorer — {PROJET}", page_explorer(citations, len(tous), essais.groupes(relevees, abreger) if essais else ()),
-           ("onglets.js", "bible.js"), "page-explorer", "explorer.html", maj, "Références bibliques relevées dans des libelles français du XVIe siècle, livre par livre et chapitre par chapitre, avec les passages.")
+    ecrire("explorer.html", f"Explorer — {PROJET}", page_explorer(citations, len(tous), themes.groupes(relevees, abreger) if tous else ()),
+           ("onglets.js", "bible.js"), "page-explorer", "explorer.html", maj, "Références bibliques, figures de la Bible et lexique de la fin des temps dans des libelles français du XVIe siècle, avec les passages.")
     (sortie / "bible.html").write_text(page_deplacee("explorer.html", f"Explorer — {PROJET}"), encoding="utf-8")
     index.sort(key=ordre)
     index_recherche.ecrire(sortie / "static" / "recherche", index, voisins.calculer([[p[2] for p in t["phrases"]] for t in index]))
@@ -888,6 +886,8 @@ def construire(sources: dict[str, Path], sortie: Path, essais=None) -> None:
            maj, "Chercher un mot ou une expression dans tous les textes, dans leur forme imprimée ou en orthographe moderne.")
     (sortie / "sitemap.xml").write_text(ref_web.plan(sorted(plan, key=lambda x: (x[0] != "index.html", x[0].count("/"), x[0]))), encoding="utf-8")
     (sortie / "robots.txt").write_text(ref_web.ROBOTS, encoding="utf-8")
+    if (ICI / "relecture").is_dir():  # page provisoire, ni au menu ni au plan : on y vient par son adresse
+        shutil.copytree(ICI / "relecture", sortie / "relecture")
     (sortie / ".nojekyll").write_text("", encoding="utf-8")
     print(f"{len(citations)} références bibliques ; site écrit dans {sortie}")
 
@@ -897,7 +897,6 @@ def main():
     ap.add_argument("--corpus", action="append", default=[], metavar="NOM=DOSSIER",
                     help="corpus à publier (répétable) ; par défaut, les dépôts voisins")
     ap.add_argument("--sortie", type=Path, default=ICI / "_site")
-    ap.add_argument("--essais", action="store_true", help="ajoute les onglets à l'essai (essais.py, hors du dépôt) : pour relire en local")
     args = ap.parse_args()
     sources = {}
     for c in args.corpus:
@@ -913,7 +912,7 @@ def main():
                 print(f"{nom} : dépôt du corpus vide, prototype construit avec les TEI de travail ({PROTOTYPE[nom]})",
                       file=sys.stderr)
                 sources[nom] = PROTOTYPE[nom]
-    construire(sources, args.sortie, importlib.import_module("essais") if args.essais else None)
+    construire(sources, args.sortie)
 
 
 if __name__ == "__main__":

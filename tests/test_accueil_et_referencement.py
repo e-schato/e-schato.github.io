@@ -70,7 +70,7 @@ def test_donnees_structurees(site):
 
 def test_plan_du_site_et_adresses(site):
     urls = re.findall("<loc>(.*?)</loc>", lire(site, "sitemap.xml"))
-    pages = {str(p.relative_to(site)) for p in site.rglob("*.html")} - {"bible.html"}  # ancienne adresse : mène à explorer.html
+    pages = {str(p.relative_to(site)) for p in site.rglob("*.html")} - {"bible.html", "relecture/index.html"}  # ancienne adresse ; page provisoire
     assert {u.removeprefix(referencement.SITE) for u in urls} == {p.removesuffix("index.html") for p in pages}
     for p in pages:
         assert f'<link rel="canonical" href="{referencement.SITE}{p.removesuffix("index.html")}">' in lire(site, p)
@@ -78,6 +78,16 @@ def test_plan_du_site_et_adresses(site):
     etree.fromstring(lire(site, "sitemap.xml").encode())
     assert "Sitemap: https://e-schato.github.io/sitemap.xml" in lire(site, "robots.txt")
     assert 'content="Discours &amp; auis (Languet, Hubert). Paris, L. Rabier, 1589.' in lire(site, "libelles/ustc-12.html")
+
+
+@pytest.mark.skipif(not (construire.ICI / "relecture").is_dir(), reason="page provisoire retirée")
+def test_page_provisoire_ni_au_menu_ni_au_plan(site):
+    page = lire(site, "relecture/index.html")
+    assert '<meta name="robots" content="noindex,nofollow">' in page
+    autres = [p for p in site.rglob("*") if p.is_file() and p.suffix in (".html", ".xml", ".txt", ".js") and p.parent.name != "relecture"]
+    assert not [p for p in autres if "relecture/" in p.read_text(encoding="utf-8")]
+    d = json.loads(re.search(r'<script id="d" type="application/json">(.*?)</script>', page, re.S).group(1))
+    assert all(x["img"].startswith("https://") for x in d["ustc"]) and "@" not in json.dumps(d) and "travail/" not in page
 
 
 def test_code_de_google(monkeypatch):
@@ -98,7 +108,7 @@ def test_page_explorer(site):
     assert 'href="#nouveau-testament"' in b and 'data-defaut="Mt"' in b
     assert all(f'id="{x}"' in b for x in re.findall(r'href="#([^"]+)"', b))
     assert "onglets.js" in b and (site / "static/onglets.js").exists()
-    assert "essai" not in b.lower() and '<span class="groupe"' not in b  # un seul groupe d'onglets en ligne : la Bible
+    assert "À l'essai" in html.unescape(b) and 'href="#lexique"' in b  # en ligne depuis le 2026-12-30, à la demande de l'utilisateur
 
 
 def test_bible_est_dans_explorer(site):
@@ -108,14 +118,6 @@ def test_bible_est_dans_explorer(site):
     b = lire(site, "bible.html")
     assert 'location.replace("explorer.html" + location.hash)' in b and 'url=explorer.html"' in b
     assert "bible.html" not in lire(site, "sitemap.xml")
-
-
-def test_essais_demandes_seulement(site):
-    """Les onglets à l'essai ne viennent que si on les demande, et la construction en ligne ne les demande pas."""
-    import inspect
-    assert inspect.signature(construire.construire).parameters["essais"].default is None
-    for f in (Path(construire.__file__).parent / ".github" / "workflows").glob("*.yml"):
-        assert "--essais" not in f.read_text(encoding="utf-8")
 
 
 def test_groupes_d_onglets():
