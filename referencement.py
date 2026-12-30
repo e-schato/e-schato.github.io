@@ -11,7 +11,7 @@ TITRE = f"{PROJET}: Eschatologie dans les textes du XVIe siècle"
 SITE = "https://e-schato.github.io/"
 GITHUB = "https://github.com/e-schato"
 # Code donné par Google Search Console (méthode « Balise HTML ») : seulement ce qui est entre guillemets dans content="…".
-GOOGLE = ""
+GOOGLE = "f9lUiUtedq0p8vJqmrOGc-hzUxlvJsb23fXDg3KVYHs"
 
 LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 DESCRIPTION = ("Que signifie «eschatologie» pour les hommes et les femmes du XVIe siècle? Éditions numériques, analyses et données ouvertes "
@@ -19,6 +19,7 @@ DESCRIPTION = ("Que signifie «eschatologie» pour les hommes et les femmes du X
 EQUIPE = [{"@type": "Person", "name": "Simon Gabay", "@id": "https://orcid.org/0000-0001-9094-4475", "url": "https://gabays.github.io/",
            "affiliation": {"@type": "CollegeOrUniversity", "name": "Université de Genève"}},
           {"@type": "Person", "name": "Lorenzo Comensoli Antonini", "@id": "https://orcid.org/0000-0003-1602-4042",
+           "url": "https://www.sns.it/it/persona/lorenzo-comensoli-antonini",
            "affiliation": {"@type": "CollegeOrUniversity", "name": "Scuola Normale Superiore"}}]
 INSTITUTIONS = [("unige", "Université de Genève", "https://www.unige.ch/"), ("sns", "Scuola Normale Superiore", "https://www.sns.it/")]
 
