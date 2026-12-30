@@ -308,7 +308,8 @@ def test_resume_et_plan_dans_la_notice():
     assert "non relu" not in construire.resume({**m, "resume_relu": True})
     assert construire.resume({"resume": "dit : « deux Religions ».", "resume_relu": True}) == "dit\u00a0: «\u00a0deux Religions\u00a0»."
     assert construire.resume({"resume": "", "resume_relu": False}) == ""
-    assert 'href="#s2"' in construire.plan_replie([("s1", "I. Un"), ("s2", "II. Deux")])
+    p = construire.plan_replie([("s1", "I. Un"), ("s2", "II. Deux")])
+    assert 'href="#s2"' in p and "2 sections" in p  # « 65 titres » : on pensait au titre du livre
     assert construire.plan_replie([("s1", "Un seul titre")]) == ""
     assert construire.plan_replie([("s1", "ÉDIT DU ROI"), ("s2", "¶ EXTRAIT DU Privilège.")]) == ""  # le privilège ne fait pas un plan
     n = {**m, "auteurs": [], "langues": ["français"], "lieu": "", "imprimeur": "", "date": "", "etendue": "8 p.", "ustc": "", "oclc": "",

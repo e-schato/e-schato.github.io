@@ -807,7 +807,7 @@ def plan_replie(plan: list[tuple[str, str]]) -> str:
     """Titres de section, repliés, chacun menant à son passage."""
     if sum(not PRIVILEGE.match(t) for _, t in plan) < 2:  # un seul titre, avec ou sans privilège : c'est celui du texte
         return ""
-    return (f'<details class="plan"><summary>{len(plan)} titres</summary><ol>'
+    return (f'<details class="plan"><summary>{len(plan)} sections</summary><ol>'
             + "".join(f'<li><a href="#{esc(i)}">{esc(t)}</a></li>' for i, t in plan) + "</ol></details>")
 
 
