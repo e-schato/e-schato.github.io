@@ -17,7 +17,10 @@ def cles(phrase):
     ("De ce superbe Aman, l'orage et la tempête,", ["Aman"]),
     ("combien profita la présence de Loth aux habitants de Sodome,", ["Sodome et Gomorrhe", "Loth"]),
     ("de tout temps par les hommes, mêmes en ces derniers jours,", ["derniers-temps"]),
+    ("sous la main de Dieu, le vrai soutien,", ["ire"]),  # laissé de côté d'abord ; pris le 2026-12-31, choix de Lorenzo
+    ("tu ressusciteras au dernier jour, et la famine cessera", ["fleaux", "jugement-dernier"]),
     # laissés de côté
+    ("la résurrection de la chair, et le royaume des cieux", []),  # retirés le 2026-12-31, choix de Lorenzo
     ("si est-ce que le sieur d'Aumale a ces derniers jours mis en avant,", []),
     ("Fait à Rouen le dernier jour d'Avril,", []),
     ("désirant de trouver repos pour ses derniers jours.", []),
@@ -25,7 +28,7 @@ def cles(phrase):
     ("porter jusques au dernier soupir de notre vie", []),
     ("comme Jean Baptiste de Tasis (qui a été autrefois Ambassadeur", []),
     ("que Hugues fils de Lot. et de Valdrade", []),
-    ("sous la main de Dieu, le vrai soutien,", []),
+    ("Fait à Paris, le dernier jour de Juillet", []),
     ("il n'eut qu'un lot en partage", []),
 ])
 def test_releve(phrase, attendu):

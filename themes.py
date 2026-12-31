@@ -1,9 +1,9 @@
 """Page Explorer : le lexique des derniers temps et les figures bibliques, relevés dans le texte normalisé.
 
-Listes proposées par Claude le 2026-12-30, à relire par l'équipe : c'est ici qu'on les change. Relus par Lorenzo le 2026-12-31 : derniers temps,
-Antéchrist, Apocalypse, prophéties, et les figures bibliques ; les autres thèmes restent à relire.
+Listes proposées par Claude le 2026-12-30, à relire par l'équipe : c'est ici qu'on les change. Toutes relues par Lorenzo le 2026-12-31
+(deux envois) : ses retraits (paradis et salut de l'âme, résurrection) et ses ajouts sont pris tels quels, même là où l'avis de départ était réservé (peste, abîme, main de Dieu).
 
-THEMES suit la question du projet : la fin collective de l'histoire d'un côté, la mort et le salut de chacun de l'autre, et entre les deux les
+THEMES suit la question du projet : la fin collective de l'histoire d'un côté, la mort de chacun et le compte qu'il rend à Dieu de l'autre, et entre les deux les
 signes et les châtiments. Un thème est une suite d'expressions : (ce qui est affiché, motif), le motif étant cherché dans la forme pliée
 (index_recherche.plier : minuscules, sans accents, u = v, i = j). On préfère manquer un passage qu'en prendre un faux : LAISSE dit, pour chaque
 thème, ce qu'on n'a pas pris et pourquoi."""
@@ -33,7 +33,9 @@ THEMES = [
     ("jugement-dernier", A, "Jugement dernier", [
         ("dernier jugement, jugement dernier ou final", r"dernier iugement|iugement (?:dernier|final)"), ("jugement général, universel", r"iugement (?:general|uniuersel)"),
         ("jour du jugement", r"iour du (?:grand |dernier )?iugement"), ("grand jour du Seigneur", r"grand iour du seigneur"),
-        ("juge des vivants et des morts", r"iuge(?:r)? (?:des|les) uiuants")]),
+        ("juge des vivants et des morts", r"iuge(?:r)? (?:des|les) uiuants"),
+        ("au dernier jour", r"(?:au|le) dernier iour(?! (?:de |d'|du |des |dudit))"),
+        ("jour de la vengeance", r"iour de (?:la |son )?(?:uengeance|ire|fureur)")]),
     ("antechrist", A, "Antéchrist", [("Antéchrist", r"antechrists?"), ("fils de perdition", r"fils de perdition"), ("homme de péché", r"homme de peche"),
         ("faux prophètes", r"faux[- ]prophetes?")]),
     ("apocalypse", A, "Apocalypse, la Bête, Gog et Magog", [
@@ -47,36 +49,40 @@ THEMES = [
         ("révélation", r"reuelations?")]),
     ("signes", C, "Signes et prodiges", [
         ("prodige", r"prodiges?"), ("présages (au pluriel)", r"presages"), ("comète", r"cometes?"), ("éclipse", r"eclipses?"),
-        ("signes du ciel, du soleil, de la lune", r"signes? (?:du|au|en|dans le) (?:ciel|soleil|lune)"), ("enfants monstrueux", r"enfants? monstrueux")]),
+        ("signes du ciel, du soleil, de la lune", r"signes? (?:du|au|en|dans le) (?:ciel|soleil|lune)"), ("enfants monstrueux", r"enfants? monstrueux"),
+        ("miracle", r"miracles?|miraculeu[a-z]*")]),
     ("ire", C, "Colère et jugement de Dieu", [
         ("ire de Dieu", rf"ire {DIEU}"), ("courroux de Dieu", rf"courroux {DIEU}"), ("fureur de Dieu", rf"fureur {DIEU}"), ("vengeance de Dieu", rf"uengeance {DIEU}"),
-        ("jugement de Dieu", rf"iugements? {DIEU}"), ("Dieu irrité, courroucé", r"dieu (?:est )?(?:irrite|courrouce)")]),
-    ("fleaux", C, "Fléaux et verges de Dieu", [("fléau", r"fleaux?"), ("verge de Dieu", rf"uerges? {DIEU}"), ("déluge", r"deluge"), ("feu du ciel", r"feu du ciel")]),
+        ("jugement de Dieu", rf"iugements? {DIEU}"), ("Dieu irrité, courroucé", r"dieu (?:est )?(?:irrite|courrouce)"),
+        ("justice de Dieu", r"iustice (?:de dieu|diuine)"), ("punition de Dieu", r"punitions? (?:de dieu|diuines?)"),
+        ("Dieu punit, châtie", r"dieu (?:nous |les |le |leur |uous |en )?(?:punit|punira|chatie|chatiera|uenge|uengera|afflige|a puni|a chatie)"),
+        ("main de Dieu, doigt de Dieu", r"(?:main|bras|doigt) de dieu"), ("malédiction de Dieu", r"maledictions? (?:de dieu|du seigneur|diuine)")]),
+    ("fleaux", C, "Fléaux et verges de Dieu", [("fléau", r"fleaux?"), ("verge de Dieu", rf"uerges? {DIEU}"), ("déluge", r"deluge"), ("feu du ciel", r"feu du ciel"),
+        ("peste", r"pestes?"), ("famine", r"famines?"), ("guerre, peste et famine ensemble", r"(?:guerre|peste|famine),? (?:la |et |et la )?(?:guerre|peste|famine)"),
+        ("châtiment", r"chatiments?")]),
     ("bien-mourir", B, "Mourir en chrétien", [
         ("heure de la mort", r"heure de (?:la|sa|leur|notre|ma) mort"), ("bien mourir", r"bien mourir"),
         ("rendre le dernier soupir", r"(?:rend[a-z]*|iet[a-z]+) (?:le |son |leur )?dernier soupir"), ("rendre l'âme, l'esprit", r"rend(?:it|re) l'(?:ame|esprit)"),
-        ("recommander son âme", r"recommand[a-z]+ (?:son|mon|leur) ame")]),
+        ("recommander son âme", r"recommand[a-z]+ (?:son|mon|leur) ame"),
+        ("crainte de la mort", r"crain[a-z]* (?:de )?(?:la )?mort")]),
     ("rendre-compte", B, "Répondre devant Dieu", [
         ("rendre compte ou raison à Dieu", r"(?:rendre|rendra|rendrons|rendrez) (?:compte|raison) (?:a|deuant) dieu"),
         ("tribunal de Dieu, du Christ", r"(?:tribunal|siege iudicial) (?:de|du) (?:dieu|christ|seigneur|iesus)"),
         ("comparaître devant Dieu", r"comparaitre deuant (?:dieu|le (?:grand )?iuge)")]),
     ("enfer", B, "Enfer et damnation", [("enfer", r"enfers?"), ("damnation, damné", r"damnations?|damnes?"), ("peine éternelle", r"peines? eternelles?"),
-                                        ("feu éternel", r"feu eternel"), ("purgatoire", r"purgatoire")]),
-    ("salut", B, "Paradis, vie éternelle, salut de l'âme", [
-        ("paradis", r"paradis"), ("royaume des cieux", r"royaume des cieux"), ("vie éternelle", r"uie eternelle"), ("gloire ou béatitude éternelle", r"(?:gloire|beatitude) eternelle"),
-        ("salut de l'âme", r"salut (?:de|des|a) (?:son|leurs?|nos|notre|uos|uotre|mon|l')? ?ames?")]),
-    ("resurrection", B, "Résurrection", [("résurrection", r"resurrection")]),
+                                        ("feu éternel", r"feu eternel"), ("purgatoire", r"purgatoire"),
+        ("mort éternelle", r"mort eternelle"), ("perdition", r"perdition"), ("se damner, damner", r"damner|se damne[a-z]*"),
+        ("perdre son âme", r"(?:perdre|perte|perdent|perdu) (?:de )?(?:son|leurs?|nos|uos|l'|les) ?ames?"), ("abîme", r"abimes?|abysmes?"), ("géhenne", r"gehennes?")]),
 ]
 LAISSE = {  # ce que chaque thème ne prend pas, et pourquoi : affiché avec la liste
     "derniers-temps": "« ses derniers jours » (la fin d'une vie), « ces derniers jours » sans « en » (récemment), « le dernier jour d'avril ».",
     "fin-du-monde": "rien ; mais « jusqu'à la fin du monde » veut souvent dire « pour toujours ».",
-    "jugement-dernier": "« jugement » seul, le plus souvent celui d'une cour.",
+    "jugement-dernier": "« jugement » seul, le plus souvent celui d'une cour ; « le dernier jour » suivi d'une date ; « juste juge ».",
     "prophetie": "« prophète », qui désigne le plus souvent un livre de la Bible ou son auteur ; « vision », souvent celle de Dieu au paradis ; « oracle », surtout l'Antiquité.",
-    "signes": "« monstre », presque toujours une injure ; « présage » au singulier.",
-    "fleaux": "« peste » et « famine », souvent de simples faits.",
-    "bien-mourir": "« jusqu'au dernier soupir », qui dit la fidélité.",
-    "enfer": "« géhenne », souvent la torture.",
-    "salut": "« salut » seul, souvent celui du royaume.",
+    "signes": "« monstre », presque toujours une injure ; « présage » au singulier ; « tremblement de terre » ; « foudre », « astre », souvent des images.",
+    "ire": "« indignation de Dieu », parfois la formule finale des bulles ; « apaiser Dieu ».",
+    "bien-mourir": "« jusqu'au dernier soupir », qui dit la fidélité ; « dernières paroles » ; « trépas », simple mot pour la mort.",
+    "rendre-compte": "« répondre devant Dieu » ; « devant la face de Dieu » ; « prendre Dieu à témoin », une formule de serment.",
 }
 FIGURES = [
     ("Prophètes et témoins de la fin", [("Daniel", r"daniel"), ("Ézéchiel", r"ezechiel"), ("Élie", r"elie"), ("Énoch", r"enoch"), ("Jérémie", r"ieremie"), ("Isaïe", r"isaie|esaie"),
@@ -191,9 +197,9 @@ def groupes(relevees: list[tuple[str, dict, list[dict], int]], abreger) -> list[
         for d, nom, m, c, mots in rang[:40])
     periodes_th = "".join(f'<th scope="col">{p}-{(p + 4) % 100:02d}<small>{len(par_periode[p])} textes</small></th>' for p in periodes)
     dimensions = f"""
-  {onglets.encart(f"Les textes qui parlent de la fin de l'histoire sont-ils aussi ceux qui parlent de la mort et du salut de chacun? Un texte est compté dès qu'on y trouve "
+  {onglets.encart(f"Les textes qui parlent de la fin de l'histoire sont-ils aussi ceux qui parlent de la mort de chacun et de l'enfer? Un texte est compté dès qu'on y trouve "
                   f"une expression de la liste, sur {n} textes. Un texte long a plus de chances d'en contenir : à lire avec l'onglet « Par texte ». Deux éditions d'un même texte comptent pour deux.")}
-  <table class="croix"><thead><tr><td></td><th scope="col">parlent de la fin de chacun<br><small>mort chrétienne, enfer, salut</small></th><th scope="col">n'en parlent pas</th></tr></thead>
+  <table class="croix"><thead><tr><td></td><th scope="col">parlent de la fin de chacun<br><small>mort chrétienne, réponse devant Dieu, enfer</small></th><th scope="col">n'en parlent pas</th></tr></thead>
     <tbody><tr><th scope="row">parlent de la fin de tous<br><small>derniers temps, Jugement, Antéchrist, prophéties</small></th>{case(True, True)}{case(True, False)}</tr>
     <tr><th scope="row">n'en parlent pas</th>{case(False, True)}{case(False, False)}</tr></tbody></table>"""
     temps = f"""
