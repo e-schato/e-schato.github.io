@@ -1,6 +1,7 @@
 """Page Explorer : le lexique des derniers temps et les figures bibliques, relevés dans le texte normalisé.
 
-Listes proposées par Claude le 2026-12-30, à relire par l'équipe : c'est ici qu'on les change.
+Listes proposées par Claude le 2026-12-30, à relire par l'équipe : c'est ici qu'on les change. Relus par Lorenzo le 2026-12-31 : derniers temps,
+Antéchrist, Apocalypse, prophéties, et les figures bibliques ; les autres thèmes restent à relire.
 
 THEMES suit la question du projet : la fin collective de l'histoire d'un côté, la mort et le salut de chacun de l'autre, et entre les deux les
 signes et les châtiments. Un thème est une suite d'expressions : (ce qui est affiché, motif), le motif étant cherché dans la forme pliée
@@ -23,7 +24,9 @@ THEMES = [
     ("derniers-temps", A, "Derniers temps", [
         ("derniers jours", r"(?:(?<!ces )|(?<=en ces )|(?<=es ces ))(?<!mes )(?<!ses )(?<!leurs )(?<!uos )derniers iours"),
         ("derniers temps", r"derniers? temps"), ("derniers siècles", r"derniers siecles"), ("dernier âge", r"derniers ages|dernier age"),
-        ("fin des temps, fin des siècles", r"fin des (?:temps|siecles)"), ("dernières heures du monde", r"dernieres heures du monde")]),
+        ("fin des temps, fin des siècles", r"fin des (?:temps|siecles)"), ("dernières heures du monde", r"dernieres heures du monde"),
+        ("ce misérable temps, temps calamiteux", r"(?:miserable|malheureux|calamiteux|corrompu) (?:temps|siecle)|(?:temps|siecle) (?:si |tant |tres-?)?(?:miserable|calamiteux|corrompu|depraue|malheureux)"),
+        ("siècle à venir, siècle futur", r"siecle (?:a uenir|futur)|monde a uenir")]),
     ("fin-du-monde", A, "Fin du monde", [
         ("fin du monde, du siècle, de l'univers", rf"fin {MONDE}"), ("consommation du monde", rf"consommation {MONDE}"), ("ruine du monde", rf"ruine {MONDE}"),
         ("embrasement du monde", rf"embrasement {MONDE}"), ("dissolution du monde", rf"dissolution {MONDE}"), ("le monde prend fin", r"monde (?:prend|prendra|prenne) fin")]),
@@ -31,11 +34,17 @@ THEMES = [
         ("dernier jugement, jugement dernier ou final", r"dernier iugement|iugement (?:dernier|final)"), ("jugement général, universel", r"iugement (?:general|uniuersel)"),
         ("jour du jugement", r"iour du (?:grand |dernier )?iugement"), ("grand jour du Seigneur", r"grand iour du seigneur"),
         ("juge des vivants et des morts", r"iuge(?:r)? (?:des|les) uiuants")]),
-    ("antechrist", A, "Antéchrist", [("Antéchrist", r"antechrists?"), ("fils de perdition", r"fils de perdition"), ("homme de péché", r"homme de peche")]),
+    ("antechrist", A, "Antéchrist", [("Antéchrist", r"antechrists?"), ("fils de perdition", r"fils de perdition"), ("homme de péché", r"homme de peche"),
+        ("faux prophètes", r"faux[- ]prophetes?")]),
     ("apocalypse", A, "Apocalypse, la Bête, Gog et Magog", [
         ("Apocalypse", r"apocalypse"), ("Gog, Magog", r"gog|magog"), ("grande paillarde, prostituée, Babylone", r"grande (?:paillarde|babylone|prostituee)|paillarde de babylone"),
-        ("Bête romaine, de l'Apocalypse, à sept têtes", r"bete (?:romaine|de l'apocalypse|a sept tetes)")]),
-    ("prophetie", A, "Prophéties et prédictions", [("prophétie", r"propheties?"), ("prophétiser", r"prophetise[a-z]*"), ("prédiction", r"predictions?")]),
+        ("Bête romaine, de l'Apocalypse, à sept têtes", r"bete (?:romaine|de l'apocalypse|a sept tetes)"),
+        ("Babylone", r"babylone"),
+        ("dragon", r"dragons?"),
+        ("cité céleste", r"ierusalem celeste|celeste ierusalem|cite celeste")]),
+    ("prophetie", A, "Prophéties et prédictions", [("prophétie", r"propheties?"), ("prophétiser", r"prophetise[a-z]*"), ("prédiction", r"predictions?"),
+        ("pronostic, pronostiquer", r"pronosti[a-z]*|prognosti[a-z]*"),
+        ("révélation", r"reuelations?")]),
     ("signes", C, "Signes et prodiges", [
         ("prodige", r"prodiges?"), ("présages (au pluriel)", r"presages"), ("comète", r"cometes?"), ("éclipse", r"eclipses?"),
         ("signes du ciel, du soleil, de la lune", r"signes? (?:du|au|en|dans le) (?:ciel|soleil|lune)"), ("enfants monstrueux", r"enfants? monstrueux")]),
@@ -62,7 +71,7 @@ LAISSE = {  # ce que chaque thème ne prend pas, et pourquoi : affiché avec la 
     "derniers-temps": "« ses derniers jours » (la fin d'une vie), « ces derniers jours » sans « en » (récemment), « le dernier jour d'avril ».",
     "fin-du-monde": "rien ; mais « jusqu'à la fin du monde » veut souvent dire « pour toujours ».",
     "jugement-dernier": "« jugement » seul, le plus souvent celui d'une cour.",
-    "prophetie": "« prophète », qui désigne le plus souvent un livre de la Bible ou son auteur.",
+    "prophetie": "« prophète », qui désigne le plus souvent un livre de la Bible ou son auteur ; « vision », souvent celle de Dieu au paradis ; « oracle », surtout l'Antiquité.",
     "signes": "« monstre », presque toujours une injure ; « présage » au singulier.",
     "fleaux": "« peste » et « famine », souvent de simples faits.",
     "bien-mourir": "« jusqu'au dernier soupir », qui dit la fidélité.",
@@ -71,12 +80,18 @@ LAISSE = {  # ce que chaque thème ne prend pas, et pourquoi : affiché avec la 
 }
 FIGURES = [
     ("Prophètes et témoins de la fin", [("Daniel", r"daniel"), ("Ézéchiel", r"ezechiel"), ("Élie", r"elie"), ("Énoch", r"enoch"), ("Jérémie", r"ieremie"), ("Isaïe", r"isaie|esaie"),
-                                        ("Jonas et Ninive", r"ionas|niniue|niniuites?"), ("Jean-Baptiste", r"iean[- ]baptiste(?! d[eu] )")]),
+                                        ("Jonas et Ninive", r"ionas|niniue|niniuites?"), ("Jean-Baptiste", r"iean[- ]baptiste(?! d[eu] )"),
+                                        ("Élisée", r"elisee"), ("Samuel", r"samuel")]),
     ("Tyrans et persécuteurs", [("Pharaon", r"pharaon"), ("Nabuchodonosor", r"nabuchodonosor"), ("Antiochus", r"antiochus"), ("Achab", r"achab"), ("Jézabel", r"iezabel"), ("Hérode", r"herodes?"),
-                                ("Saül", r"saul"), ("Aman", r"aman"), ("Holopherne", r"holophernes?"), ("Sennachérib", r"sennacherib"), ("Jéroboam", r"ieroboam"), ("Roboam", r"roboam")]),
-    ("Traîtres et rebelles", [("Judas", r"iudas(?! mac)"), ("Absalon", r"absalon"), ("Caïn", r"cain"), ("Coré, Dathan et Abiron", r"core,? dathan|dathan|abiron")]),
-    ("Libérateurs", [("Moïse", r"moise"), ("Judith", r"iudith"), ("Esther et Mardochée", r"esther|mardochee"), ("Gédéon", r"gedeon"), ("Les Maccabées", r"mac(?:h|c)?abees?|mathathias"), ("Samson", r"samson")]),
-    ("Villes et peuples châtiés", [("Sodome et Gomorrhe", r"sodome|gomorrhe"), ("Noé et le Déluge", r"noe"), ("Babylone", r"babylone"), ("Loth", r"(?<!fils de )loth?")]),
+                                ("Saül", r"saul"), ("Aman", r"aman"), ("Holopherne", r"holophernes?"), ("Sennachérib", r"sennacherib"), ("Jéroboam", r"ieroboam"), ("Roboam", r"roboam"),
+                                ("Goliath et les Philistins", r"goliath?|philistins?"), ("Amalec et les Amalécites", r"amalec[a-z]*"), ("Églon et Aod", r"eglon|ahod|aiod"), ("Sédécias", r"sedecias"), ("Pilate et Caïphe", r"pilate|caiphe"), ("Naboth", r"naboth")]),
+    ("Traîtres et rebelles", [("Judas", r"iudas(?! mac)"), ("Absalon", r"absalon"), ("Caïn", r"cain"), ("Coré, Dathan et Abiron", r"core,? dathan|dathan|abiron"),
+                                ("Achitophel", r"achitophel|architophel"), ("Joab", r"ioab"), ("Simon le Magicien", r"simon (?:le )?mag[a-z]*"), ("Ananie et Saphire", r"ananie|ananias|saphira?")]),
+    ("Libérateurs", [("Moïse", r"moise"), ("Judith", r"iudith"), ("Esther et Mardochée", r"esther|mardochee"), ("Gédéon", r"gedeon"), ("Les Maccabées", r"mac(?:h|c)?abees?|mathathias"), ("Samson", r"samson"),
+                                ("Josué", r"iosue"), ("Jéhu", r"iehu"), ("Phinées", r"phinees?"), ("Débora et Jaël", r"debora|iahel|iael|sisara")]),
+    ("Villes et peuples châtiés", [("Sodome et Gomorrhe", r"sodome|gomorrhe"), ("Noé et le Déluge", r"noe"), ("Babylone", r"babylone"), ("Loth", r"(?<!fils de )loth?"),
+                                ("Égypte", r"egypte"), ("Babel et Nemrod", r"babel|nemrod"), ("Baal et le veau d'or", r"baal|baalim|ueau d'or")]),
+    ("Rois et patriarches", [("Abel", r"abel")]),
 ]
 
 
