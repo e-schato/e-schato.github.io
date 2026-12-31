@@ -566,7 +566,7 @@ PRESENTATION = (
     "sensibilité religieuse de l'époque, mais son contenu reste incertain. Désigne-t-il une réflexion sur la fin collective de l'histoire et sur "
     "l'ordre des derniers temps, ou plus largement la crainte de la mort et du jugement qui traverse toute la piété chrétienne? Les deux dimensions "
     "se recoupent-elles, et dans quelle mesure?",
-    "e-Schato part de l'hypothèse que ces questions peuvent être abordées à partir des textes eux-mêmes. Les «derniers temps», la «fin du monde», le "
+    "e-Schato aborde ces questions à partir des textes eux-mêmes. Les «derniers temps», la «fin du monde», le "
     "Jugement, la mort, les signes et les prodiges, les prophéties de Daniel, l'Apocalypse, la figure de l'Antéchrist: le projet relève ce vocabulaire "
     "et ces références, observe sous quelle plume, dans quel genre de texte et à quel moment ils apparaissent, et la manière dont ils sont mis en œuvre. "
     "Suivre leur fréquence et leurs emplois doit permettre de donner un contenu plus précis à la notion d'eschatologie, telle qu'elle se dessine dans "
