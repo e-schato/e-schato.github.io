@@ -133,6 +133,18 @@ def test_manchette_dans_un_paragraphe():
     assert "Matt. 5." in h and "note imprimée" not in h and h.count("<p") == 1
 
 
+def test_une_note_marginale_ne_coupe_pas_le_texte():
+    # 2026-12-31 : « [note : », la note et « ] » prenaient chacun une ligne, et cinq lignes de blanc pour un simple « VII. »
+    h = rendu('<div><p>Un.</p><note><p><seg><orig>VII.</orig><reg>VII.</reg></seg></p></note><p>Deux.</p></div>')
+    assert '<span class="note" title="Note"><span class="note-lab">[note :</span>' in h and "longue" not in h
+    longue = rendu(f'<note><p><seg><orig>{"mot " * 50}</orig><reg>{"mot " * 50}</reg></seg></p></note>')
+    assert 'class="note longue"' in longue
+    css = (Path(construire.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
+    regle = css.split(".edition .note {")[1].split("}")[0]
+    assert "float: right" in regle and "clear: right" in regle
+    assert "clip-path" in css.split(".note-lab {")[1].split("}")[0]  # hors de l'écran, mais copié et lu à voix haute
+
+
 def test_liste_un_article_par_ligne():
     # 2026-12-28, Arrest translaté : 26 articles de péage affichés d'un seul tenant
     h = rendu('<list><item><seg xml:id="a"><orig><lb/>Pour charge d\'huile cinq de¬<lb/>niers, &amp; la<lb/>tierce,</orig>'
@@ -302,12 +314,11 @@ def test_plan_titres_qui_se_suivent_reunis():
 
 def test_resume_et_plan_dans_la_notice():
     """2026-12-30 : résumé puis plan, à la suite d'Exemplaire, Autres reproductions et Répertoires."""
-    m = {"resume": "Édit <du> roi.", "resume_relu": False}
+    m = {"resume": "Édit <du> roi."}
     h = construire.resume(m)
-    assert "Édit &lt;du&gt; roi." in h and "non relu" in h
-    assert "non relu" not in construire.resume({**m, "resume_relu": True})
-    assert construire.resume({"resume": "dit : « deux Religions ».", "resume_relu": True}) == "dit\u00a0: «\u00a0deux Religions\u00a0»."
-    assert construire.resume({"resume": "", "resume_relu": False}) == ""
+    assert h == "Édit &lt;du&gt; roi."  # 2026-12-31 : plus de mention « Résumé automatique, non relu »
+    assert construire.resume({"resume": "dit : « deux Religions »."}) == "dit\u00a0: «\u00a0deux Religions\u00a0»."
+    assert construire.resume({"resume": ""}) == ""
     p = construire.plan_replie([("s1", "I. Un"), ("s2", "II. Deux")])
     assert 'href="#s2"' in p and "2 sections" in p  # « 65 titres » : on pensait au titre du livre
     assert construire.plan_replie([("s1", "Un seul titre")]) == ""
@@ -324,7 +335,7 @@ def test_notice_a_droite_du_texte():
     en haut pendant la lecture : elle doit être dans le même bloc que le texte."""
     m = {"id": "x", "titre": "T", "annee": "1573", "ustc": "", "oclc": "", "numerisation": "", "source": "", "publie_le": "", "maj_le": "", "controle": "non",
          "auteurs": [], "langues": ["français"], "lieu": "", "imprimeur": "", "date": "", "etendue": "8 p.", "exemplaire": "", "reproductions": [],
-         "repertoires": [], "resume": "", "resume_relu": False}
+         "repertoires": [], "resume": ""}
     page = ET.HTML(construire.page_texte("corpus", m, "<p>texte</p>", []))
     section = page.find(".//section")
     assert [e.get("class") for e in section if e.get("class")] == ["tete", "notice", "corps", "facsimile"]

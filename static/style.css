@@ -312,8 +312,16 @@ table.catalogue { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .mode-orig .lettrine { float: left; font-size: 2.9em; margin: .05em .12em 0 0; }
 .edition .figure { color: var(--rubrique); display: block; text-align: center; margin: .6em 0; }
 .edition .legende { text-align: center; font-style: italic; margin: .8em 0 0; }
-.edition .note { font-family: var(--sans); font-size: .82em; color: var(--encre-douce); }
-.edition .note-lab { font-style: italic; }
+/* notes marginales : en petit, à droite dans la colonne ; le texte passe à côté sans être coupé */
+.edition { display: flow-root; }
+.edition .note {
+  float: right; clear: right; width: max-content; max-width: 8.5rem; margin: .35rem 0 .4rem 1.1rem; padding-left: .6rem; border-left: 1px solid var(--filet);
+  font: 400 .78rem/1.45 var(--sans); color: var(--encre-douce); text-align: left; text-indent: 0; font-variant: normal; letter-spacing: 0;
+}
+.edition .note.longue { max-width: 13rem; }
+.edition .note p, .edition .note .ab, .edition .note .head { margin: 0; font-size: inherit; text-align: left; }
+.edition .note.diplo { font-style: italic; border-left-style: dotted; }
+.note-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .edition .manque { color: var(--rubrique); font-size: .8em; font-style: italic; margin: 0 .3em; }
 
 /* deux formes du texte */

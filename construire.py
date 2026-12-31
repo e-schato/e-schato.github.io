@@ -146,7 +146,6 @@ def metadonnees(root, chemin: Path) -> dict:
         "repertoires": liens("repertoires"),
         "pages": len(pages),
         "resume": mots(resume),
-        "resume_relu": resume is not None and resume.get("resp") is not None,  # par une personne
         "langue": langues[0],
         "langues": list(dict.fromkeys(LANGUES.get(l, l) for l in langues)),  # le français d'abord ; « fr » est celui de la normalisation
         "segments": len(regs),
@@ -238,8 +237,12 @@ class Rendu:
             return ""
         if n == "note":
             # note manuscrite (ajout d'un possesseur) : vue diplomatique seulement ; note imprimée : partout
+            # posée à droite dans la colonne, le texte passe à côté ; les crochets ne servent qu'à la copie et à la lecture à voix haute
             lab, cl = ("note manuscrite", "note diplo") if el.get("type") == "handwritten" else ("note", "note")
-            return f'<span class="{cl}"><span class="note-lab">[{lab} :</span> {self.enfants(el, mode)}<span class="note-lab">]</span></span>'
+            corps = self.enfants(el, mode)
+            if len(espace(re.sub(r"<[^>]+>", "", corps))) > 260:  # les deux formes du texte : environ 130 signes chacune
+                cl += " longue"
+            return f'<span class="{cl}" title="{lab.capitalize()}"><span class="note-lab">[{lab} :</span> {corps}<span class="note-lab">]</span></span>'
         if n == "stamp":  # tampon de bibliothèque, cachet : ajout extérieur au texte, jamais affiché
             return ""
         if n == "div":
@@ -658,11 +661,13 @@ def page_methode() -> str:
     <li><b>Normalisé</b> : orthographe modernisée, pour la lecture et la recherche.</li>
     <li><b>Diplomatique</b> : le texte tel qu'imprimé, avec ses fins de ligne, ses abréviations et ses graphies.</li>
     <li>Au survol d'un passage normalisé, la forme diplomatique s'affiche.</li>
+    <li>Les notes imprimées en marge sont données en petit, à droite, en regard du passage. Les notes ajoutées à la main sur l'exemplaire, en italique,
+    ne sont que dans la vue diplomatique.</li>
     <li>La case « Signaler l'incertain » marque les passages où les modèles ne sont pas d'accord.</li>
   </ul>
   <h2 class="rubrique">Le résumé et le plan</h2>
   <p>La notice de chaque texte donne un résumé de quelques lignes. Il est écrit par un modèle, Claude, d'après le texte lu en entier,
-  puis vérifié sur ce texte par un second passage du modèle. Tant qu'une personne ne l'a pas relu, il porte la mention « Résumé automatique, non relu ».
+  puis vérifié sur ce texte par un second passage du modèle.
   Le plan reprend les titres de section de l'imprimé ; chacun mène à son passage.</p>
   <p>Les éditions (TEI et pages du site) sont publiées sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="license">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>.</p>
   <h2 class="rubrique">Données à télécharger</h2>
@@ -800,11 +805,11 @@ def plan_du_texte(root) -> list[tuple[str, str]]:
 
 
 def resume(m: dict) -> str:
-    """Résumé (<abstract> de la TEI), avec sa réserve tant que personne ne l'a relu."""
+    """Résumé (<abstract> de la TEI)."""
     if not m["resume"]:
         return ""
     texte = re.sub(r" (?=[»;:!?])|(?<=«) ", "\u00a0", m["resume"])  # pas de guillemet seul en bout de ligne
-    return esc(texte) + ("" if m["resume_relu"] else " <i>Résumé automatique, non relu.</i>")
+    return esc(texte)
 
 
 def plan_replie(plan: list[tuple[str, str]]) -> str:
