@@ -89,6 +89,10 @@ def test_page_provisoire_ni_au_menu_ni_au_plan(site):
     assert not [p for p in autres if "relecture/" in p.read_text(encoding="utf-8")]
     d = json.loads(re.search(r'<script id="d" type="application/json">(.*?)</script>', page, re.S).group(1))
     assert all(x["img"].startswith("https://") for x in d["ustc"]) and "@" not in json.dumps(d) and "travail/" not in page
+    # 2026-12-31 : les réponses déjà données vivent dans le navigateur, sous cette clé et ces identifiants ; une question a son identifiant et de quoi répondre
+    assert 'CLE="e-schato-relecture"' in page
+    q = d["questions"]
+    assert len({x["id"] for x in q}) == len(q) and all(len(x["o"]) > 1 and x["g"] in {p[0] for p in d["parties"]} for x in q)
 
 
 def test_code_de_google(monkeypatch):
