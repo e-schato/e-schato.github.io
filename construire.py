@@ -162,8 +162,8 @@ def metadonnees(root, chemin: Path) -> dict:
 
 # --------------------------------------------------------------------------- TEI -> HTML
 FW = {"runningTitle": "titre courant", "quiremarks": "signature ou réclame", "numbering": "foliotation"}
-BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div", "item": "div", "quote": "blockquote", "dateline": "p"}
-CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l", "item": "item", "quote": "citation", "dateline": "date"}
+BLOCS = {"p": "p", "head": "h2", "ab": "div", "signed": "p", "l": "div", "item": "div", "quote": "blockquote", "dateline": "p", "speaker": "p"}
+CLASSES = {"head": "head", "ab": "ab", "signed": "signe", "l": "l", "item": "item", "quote": "citation", "dateline": "date", "speaker": "locuteur"}
 EXPOSANT = re.compile(r"\^([\w*†‡]+)")  # « Ma^té », « croix^b » : lettre supérieure de la transcription
 
 
@@ -251,6 +251,8 @@ class Rendu:
         if n == "div":
             cl = "page-titre" if el.get("type") == "titlePage" else "div"
             return f'<section class="{cl}">{self.enfants(el, mode)}</section>'
+        if n == "sp":  # réplique d'un dialogue : le nom de celui qui parle, puis ce qu'il dit
+            return f'<div class="replique">{self.enfants(el, mode)}</div>'
         if n == "lg":
             return f'<div class="lg">{self.enfants(el, mode)}</div>'
         if n == "list":  # péages, articles d'un compte : un article par ligne

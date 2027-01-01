@@ -286,6 +286,15 @@ def test_tableau_du_corpus(tmp_path):
     assert '<td>Lyon</td><td>français, latin</td>' in h and 'data-val="2026-12-03">03.12.2026</td>' in h and '<tr data-pages="12">' in h
 
 
+def test_dialogue_celui_qui_parle_n_est_pas_un_titre():
+    """Églogue de Valancier, 2027-01-01 : « TENOT. » et « PEROT. » comptaient pour 29 des 35 sections du plan."""
+    corps = (f'<div>{seg(1, "INTERLOCUTEURS, TENOT ET PEROT.", "head")}<sp>{seg(2, "TENOT.", "speaker")}<lg>{seg(3, "Le beau soleil", "l")}</lg></sp>'
+             f'<sp>{seg(4, "PEROT.", "speaker")}<lg>{seg(5, "Ha, mon Tenot", "l")}</lg></sp></div><div>{seg(6, "ODE", "head")}{seg(7, "Muses,")}</div>')
+    assert plan(corps) == [("s1", "INTERLOCUTEURS, TENOT ET PEROT."), ("s6", "ODE")]
+    h = rendu(corps)
+    assert h.count('<div class="replique"><p class="locuteur">') == 2 and h.count("<h2") == 2
+
+
 # --- résumé et plan au-dessus du texte (demande du 2026-12-30)
 def seg(i, reg, balise="p"):
     return f'<{balise}><seg xml:id="s{i}"><orig>x</orig><reg>{reg}</reg></seg></{balise}>'
