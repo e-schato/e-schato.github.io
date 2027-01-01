@@ -158,7 +158,7 @@
     const trouves = [];
     let total = 0;
     for (const l of livres) {
-      const an = +l.annee || 0;
+      const an = +l.annee.replace(/\D/g, "") || 0;  // [1589] : année absente de la page de titre
       if ((de || a < 9999) && (an < de || an > a)) continue;
       const p = [];
       for (let k = l.debut; k < l.fin; k++) if (masque[k]) p.push(k);

@@ -350,3 +350,28 @@ def test_ascenseur_visible():
     assert len(listes) >= 3
     barre = re.search(r":is\((.*?)\)::-webkit-scrollbar-thumb", CSS)[1].split(", ")
     assert set(listes) <= set(barre)
+
+
+def test_date_et_auteur_absents_de_la_page_de_titre():
+    """2027-01-01 : entre crochets partout où le site les montre ; les données (tri, filtres, moteurs) gardent la forme nue."""
+    import crochets
+    import referencement
+    auteur = lambda nom: f"<author><persName>{nom}</persName></author>"  # noqa: E731
+    sup = '<supplied reason="absent-page-de-titre">{}</supplied>'.format
+    m = construire.metadonnees(ET.fromstring(f'''<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title>{auteur("Touchard, Jean")}{auteur("Bodin, Jean (1530-1596)")}</titleStmt>
+<sourceDesc><bibl type="edition">{auteur(sup("Touchard, Jean"))}{auteur("Bodin, Jean (1530-1596)")}<title>T</title><pubPlace>Paris</pubPlace><date when="1589">{sup("1589")}</date></bibl></sourceDesc>
+</fileDesc></teiHeader><text><body/></text></TEI>'''), Path("x.xml"))
+    assert (m["annee"], m["auteurs"]) == ("1589", ["Touchard, Jean", "Bodin, Jean (1530-1596)"])
+    assert (crochets.annee(m), crochets.auteurs(m), m["date"]) == ("[1589]", ["[Touchard, Jean]", "Bodin, Jean (1530-1596)"], "[1589]")
+    for page in (construire.page_catalogue([m]), construire.notice(m), construire.page_texte("corpus", m, "", [])):
+        assert "[Touchard, Jean]" in page and "[1589]" in page and "[Bodin" not in page
+    assert 'data-val="1589">[1589]</td>' in construire.page_catalogue([m])  # le tri lit l'année nue
+    assert "([Touchard, Jean]; Bodin, Jean). Paris, [1589]" in referencement.description_texte(m)
+    assert referencement.texte("corpus", m)["author"][0]["name"] == "Touchard, Jean"
+    sans = {**m, "annee": "", "annee_restituee": False}
+    assert crochets.annee(sans) == ""
+
+
+def test_filtre_par_annee_avec_crochets():
+    js = (Path(construire.__file__).parent / "static" / "recherche.js").read_text(encoding="utf-8")
+    assert r'+l.annee.replace(/\D/g, "")' in js

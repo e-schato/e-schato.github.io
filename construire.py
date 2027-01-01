@@ -29,6 +29,7 @@ from urllib.parse import quote
 
 from lxml import etree
 
+import crochets
 import index_recherche
 import onglets
 import references
@@ -130,8 +131,10 @@ def metadonnees(root, chemin: Path) -> dict:
         "maj_le": repris[-1] if repris else "",
         "titre": dans(edition, "t:title") or txt(".//t:titleStmt/t:title") or ident,
         "annee": (date.get("when") if date is not None else "") or "",
-        "date": mots(date),
+        "annee_restituee": date is not None and date.find("t:supplied", NS) is not None,
+        "date": crochets.entoure(date, mots(date)),
         "auteurs": [a for a in map(mots, root.iterfind(".//t:titleStmt/t:author", NS)) if a],
+        "auteurs_affiches": [crochets.entoure(a, mots(a)) for a in edition.iterfind("t:author", NS) if mots(a)] if edition is not None else [],
         "imprimeur": dans(edition, "t:publisher"),
         "lieu": mots(lieu) + (" ?" if lieu is not None and lieu.get("cert") else ""),
         "etendue": dans(edition, "t:extent"),
@@ -429,7 +432,7 @@ def page_explorer(citations: list[tuple[str, dict, dict]], textes: int, autres: 
         ou = "en marge" if ref["marge"] else "dans le texte"
         return (f'<li data-annee="{esc(m["annee"])}" data-ou="{"marge" if ref["marge"] else "texte"}" data-t="{esc(m["id"])}">'
                 f'<a href="{nom}/{esc(m["id"])}.html#{quote(ref["id"])}">{extrait}</a>'
-                f'<span class="res-page">{verset}{esc(m["annee"] or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(ref["page"]) if ref["page"] else ""} · {ou}</span></li>')
+                f'<span class="res-page">{verset}{esc(crochets.annee(m) or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(ref["page"]) if ref["page"] else ""} · {ou}</span></li>')
 
     def livre(code: str) -> dict:
         cs = par_livre[code]
@@ -663,6 +666,8 @@ def page_methode() -> str:
     <li>Au survol d'un passage normalisé, la forme diplomatique s'affiche.</li>
     <li>Les notes imprimées en marge sont données en petit, à droite, en regard du passage. Les notes ajoutées à la main sur l'exemplaire, en italique,
     ne sont que dans la vue diplomatique.</li>
+    <li>Entre crochets, la date ou l'auteur que la page de titre n'imprime pas : [1589], [Touchard, Jean]. Un acte « du Roy » qui ne dit pas lequel
+    donne donc le nom du roi entre crochets.</li>
     <li>La case « Signaler l'incertain » marque les passages où les modèles ne sont pas d'accord.</li>
   </ul>
   <h2 class="rubrique">Le résumé et le plan</h2>
@@ -717,9 +722,9 @@ def page_catalogue(livres: list[dict]) -> str:
         ustc = (f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">{esc(m["ustc"])}</a>'
                 if m["ustc"] else '<span class="vide" title="Pas de notice USTC connue">—</span>')
         classe, info = ETATS[m["controle"]]
-        qui = " · ".join(filter(None, ["; ".join(m["auteurs"]), m["imprimeur"].rstrip(" .")]))
+        qui = " · ".join(filter(None, ["; ".join(crochets.auteurs(m)), m["imprimeur"].rstrip(" .")]))
         lignes.append(f"""<tr data-pages="{m['pages']}">
-  <td class="num">{esc(m['annee'])}</td>
+  <td class="num" data-val="{esc(m['annee'])}">{esc(crochets.annee(m))}</td>
   <td><a href="{esc(m['id'])}.html">{esc(m['titre'])}</a>{f'<span class="qui">{esc(qui)}</span>' if qui else ''}</td>
   <td>{esc(m['lieu']) or '<span class="vide" title="Lieu inconnu">—</span>'}</td><td>{esc(', '.join(m['langues']))}</td>
   <td class="num">{ustc}</td><td class="num">{m['pages']}</td><td><span class="badge {classe}" title="{info}">{m['controle']}</span></td>
@@ -756,7 +761,7 @@ def notice(m: dict, plan: list[tuple[str, str]] = ()) -> str:
     reperes = [lien(f"https://www.ustc.ac.uk/editions/{m['ustc']}", f"USTC {m['ustc']}") if m["ustc"] else "",
                lien(f"https://search.worldcat.org/title/{m['oclc']}", f"WorldCat {m['oclc']}") if m["oclc"] else ""]
     lignes = [
-        ("Auteur", "<br>".join(map(esc, m["auteurs"]))),
+        ("Auteur", "<br>".join(map(esc, crochets.auteurs(m)))),
         ("Adresse", esc(", ".join(filter(None, (m["lieu"], m["imprimeur"].rstrip(" ."), m["date"])))) if m["lieu"] or m["imprimeur"] else ""),
         ("Langue", esc(", ".join(m["langues"]))),
         ("Description", esc(m["etendue"])),
@@ -822,7 +827,7 @@ def plan_replie(plan: list[tuple[str, str]]) -> str:
 
 def page_texte(nom: str, m: dict, corps: str, pages: list[dict], plan: list[tuple[str, str]] = ()) -> str:
     conf = CORPUS
-    meta = [esc(m["annee"])] if m["annee"] else []
+    meta = [esc(crochets.annee(m))] if m["annee"] else []
     if m["ustc"]:
         meta.append(f'<a href="https://www.ustc.ac.uk/editions/{esc(m["ustc"])}" target="_blank" rel="noopener">USTC {esc(m["ustc"])}</a>')
     if m["numerisation"]:
@@ -904,8 +909,8 @@ def construire(sources: list[Path], sortie: Path) -> None:
                m["maj_le"] or m["publie_le"], ref_web.description_texte(m), ref_web.texte(nom, m))
         shutil.copy(f, sortie / nom / "tei" / f"{m['id']}.xml")
         livres.append(m)
-        index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": m["annee"],
-                      "auteur": "; ".join(m["auteurs"]), "phrases": phrases(root)})
+        index.append({"corpus": nom, "id": m["id"], "titre": m["titre"], "annee": crochets.annee(m),
+                      "auteur": "; ".join(crochets.auteurs(m)), "phrases": phrases(root)})
         relevees.append((nom, m, *themes.relever(index[-1]["phrases"])))
         citations += [(nom, m, c) for c in references_bibliques(root)]
     print(f"{len(livres)} textes")

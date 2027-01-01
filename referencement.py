@@ -6,6 +6,8 @@ import html
 import json
 import re
 
+import crochets
+
 PROJET = "e-Schato"
 TITRE = f"{PROJET}: Eschatologie dans les textes du XVIe siècle"
 SITE = "https://e-schato.github.io/"
@@ -116,8 +118,8 @@ def texte(nom: str, m: dict) -> dict:
 
 
 def description_texte(m: dict) -> str:
-    qui = "; ".join(re.sub(r" \([^()]*\d[^()]*\)$", "", a) for a in m["auteurs"])  # sans les dates
-    ou = ", ".join(x for x in (m["lieu"], m["imprimeur"].rstrip(" ."), str(m["annee"] or "")) if x)
+    qui = "; ".join(re.sub(r" \([^()]*\d[^()]*\)(?=\]?$)", "", a) for a in crochets.auteurs(m))  # sans les dates
+    ou = ", ".join(x for x in (m["lieu"], m["imprimeur"].rstrip(" ."), crochets.annee(m)) if x)
     titre = m["titre"] if len(m["titre"]) < 110 else m["titre"][:110].rsplit(" ", 1)[0] + "…"
     return f"{titre}" + (f" ({qui})" if qui else "") + (f". {ou}" if ou else "") + ". Édition numérique : texte normalisé et diplomatique, fac-similé, TEI."
 

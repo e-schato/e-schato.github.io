@@ -14,6 +14,7 @@ import re
 from collections import Counter
 from urllib.parse import quote
 
+import crochets
 import onglets
 from references import plier_carte
 
@@ -154,7 +155,7 @@ def groupes(relevees: list[tuple[str, dict, list[dict], int]], abreger) -> list[
     def passages(cle: str) -> str:
         return "".join(
             f'<li data-annee="{esc(m["annee"])}" data-t="{esc(m["id"])}"><a href="{nom}/{esc(m["id"])}.html#{quote(x["id"])}">{_extrait(x)}</a>'
-            f'<span class="res-page">{esc(m["annee"] or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(x["page"]) if x["page"] else ""}</span></li>'
+            f'<span class="res-page">{esc(crochets.annee(m) or "sans date")} · {esc(abreger(m["titre"]))}{", p. " + esc(x["page"]) if x["page"] else ""}</span></li>'
             for nom, m, x in sorted(par_cle.get(cle, []), key=lambda c: (str(c[1]["annee"]) or "9999", c[1]["titre"])))
 
     def entree(cle: str, nom: str, ident: str) -> dict:
@@ -192,7 +193,7 @@ def groupes(relevees: list[tuple[str, dict, list[dict], int]], abreger) -> list[
     rang.sort(key=lambda r: (-r[0], r[2]["id"]))
     entete = "".join(f'<th scope="col"><a href="#{k}"><span>{esc(t)}</span></a></th>' for k, _, t, _ in THEMES)
     lignes = "".join(
-        f'<tr><th scope="row"><a href="{nom}/{esc(m["id"])}.html">{esc(abreger(m["titre"], 60))}</a> <span class="n">{esc(m["annee"])}</span></th><td class="dens">{d:.1f}</td>'
+        f'<tr><th scope="row"><a href="{nom}/{esc(m["id"])}.html">{esc(abreger(m["titre"], 60))}</a> <span class="n">{esc(crochets.annee(m))}</span></th><td class="dens">{d:.1f}</td>'
         + "".join(f'<td class="pt" title="{esc(t)} : {c[k]}">{f"<i style={chr(34)}--t:{min(1, (1000 * c[k] / mots) / 3):.2f}{chr(34)}></i>" if c[k] else ""}</td>' for k, _, t, _ in THEMES) + "</tr>"
         for d, nom, m, c, mots in rang[:40])
     periodes_th = "".join(f'<th scope="col">{p}-{(p + 4) % 100:02d}<small>{len(par_periode[p])} textes</small></th>' for p in periodes)
