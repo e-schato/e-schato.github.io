@@ -93,6 +93,10 @@ def test_page_provisoire_ni_au_menu_ni_au_plan(site):
     assert 'CLE="e-schato-relecture"' in page
     q = d["questions"]
     assert len({x["id"] for x in q}) == len(q) and all(len(x["o"]) > 1 and x["g"] in {p[0] for p in d["parties"]} for x in q)
+    # 2027-01-02 : « 0 sur 189 » ne bougeait jamais. Ce qui est déjà reçu ne se compte plus ; la page n'en donne que les identifiants, et le fichier de réponse garde tout
+    la = {k: {x["g" if k == "figures" else "id"] for x in d[k]} for k in ("ustc", "cas", "themes", "figures", "questions")}
+    assert set(d["recu"]) == set(la) and all(isinstance(i, str) and i in la[k] for k, v in d["recu"].items() for i in v)
+    assert all(f"of TOUT.{k}" in page for k in ("ustc", "cas", "themes", "questions")) and "groupes(TOUT.figures)" in page
 
 
 def test_code_de_google(monkeypatch):
