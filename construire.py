@@ -290,11 +290,15 @@ class Rendu:
             return texte.strip()
         def saut(el):  # saut de page, ou pages absentes signalées devant lui
             return self.page(el, "pb-norm") if local(el) == "pb" else self.noeud(el).replace('class="manque"', 'class="manque pb-norm"')
-        pbs = list(orig.iter(f"{TEI}pb", f"{TEI}gap"))
-        avant = "".join(saut(pb) for pb in pbs if suite(pb))
-        apres = "".join(saut(pb) for pb in pbs if not suite(pb))
+        def legende(el):  # gravure au milieu de la phrase : sa légende se lit devant la phrase, entre les deux sauts de page
+            return self.noeud(el).replace('class="legende"', 'class="legende pb-norm"') if local(el) == "figure" else saut(el)
+        pbs = [el for el in orig.iter(f"{TEI}pb", f"{TEI}gap", f"{TEI}figure") if local(el) != "figure" or el.find(f"{TEI}head") is not None]
+        avant = "".join(legende(pb) for pb in pbs if suite(pb))
+        apres = "".join(legende(pb) for pb in pbs if not suite(pb))
         debut = self.debut_bloc
         h_orig = self.enfants(orig, "orig")
+        if "pb-norm" in avant + apres and 'class="legende"' in h_orig:  # la légende est écrite deux fois : un seul identifiant
+            h_orig = re.sub(r'(<div class="legende">.*?</div>)', lambda m: re.sub(r' id="[^"]*"', "", m[0]), h_orig)
         self.debut_bloc = debut
         h_reg = self.enfants(reg, "reg").strip()
         if reg.get("resp"):
@@ -788,7 +792,8 @@ NUMERO = re.compile(r"(?:[IVXLCDM]+|\d+|[A-Z])[\s.,]*")  # titre qui n'est qu'un
 
 def plan_du_texte(root) -> list[tuple[str, str]]:
     """(identifiant de la phrase, titre normalisé) de chaque titre de section, dans l'ordre. Des titres qui se suivent sans texte entre
-    eux (« Du Sage qui est sans œuvres. » puis « I. ») n'en font qu'un ; un titre réduit à un numéro prend les premiers mots du texte."""
+    eux (« Du Sage qui est sans œuvres. » puis « I. ») n'en font qu'un ; un titre réduit à un numéro prend les premiers mots du texte.
+    Un titre qui revient trois fois ou plus (« Réponse. », 17 fois) n'aide pas à se repérer : il reste dans le texte, pas dans le plan (2027-01-02)."""
     body = root.find(".//t:body", NS)
     plan: list[list[str]] = []
     texte_depuis = True  # du texte a été lu depuis le dernier titre
@@ -808,7 +813,10 @@ def plan_du_texte(root) -> list[tuple[str, str]]:
             texte_depuis = True
             if NUMERO.fullmatch(plan[-1][1]):
                 plan[-1][1] += " " + mots
-    return [(i, abreger(t, 110)) for i, t in plan if i]
+    def cle(t):
+        return re.sub(r"\W+", " ", t).strip().casefold()
+    vus = Counter(cle(t) for _, t in plan)
+    return [(i, abreger(t, 110)) for i, t in plan if i and vus[cle(t)] < 3]
 
 
 def resume(m: dict) -> str:

@@ -315,6 +315,15 @@ def test_plan_numero_d_article_suivi_de_ses_premiers_mots():
     assert plan(corps) == [("s1", "I. Premièrement, que la mémoire")]
 
 
+def test_plan_sans_les_titres_repetes():
+    """Articles répondus par le roi, 2027-01-02 : 17 « Réponse » sur 18 sections."""
+    corps = f'<div>{seg(1, "AU ROI.", "head")}{seg(2, "Sire,")}</div>' + "".join(
+        f'<div>{seg(10 * k, t, "head")}{seg(10 * k + 1, f"Permis {k}.")}</div>' for k, t in enumerate(("Réponse.", "RÉPONSE.", "Réponse", "Autre lettre.", "Autre lettre."), 1))
+    assert [t for _, t in plan(corps)] == ["AU ROI.", "Autre lettre.", "Autre lettre."]
+    numeros = "".join(f'<div>{seg(10 * k, n, "head")}{seg(10 * k + 1, f"Que {n} soit gardé.")}</div>' for k, n in enumerate(("I.", "II.", "III.", "IIII."), 1))
+    assert len(plan(numeros)) == 4
+
+
 def test_plan_titres_qui_se_suivent_reunis():
     # Douze abus (1573) : « Du sage… » et « I. » sont deux lignes d'un même titre ; une manchette entre eux ne les sépare pas
     corps = f'<div>{seg(1, "DU SAGE.", "head")}<note>{seg(9, "Matth.")}</note></div><div>{seg(2, "I.", "head")}{seg(3, "Premièrement,")}</div>'
@@ -384,3 +393,12 @@ def test_date_et_auteur_absents_de_la_page_de_titre():
 def test_filtre_par_annee_avec_crochets():
     js = (Path(construire.__file__).parent / "static" / "recherche.js").read_text(encoding="utf-8")
     assert r'+l.annee.replace(/\D/g, "")' in js
+
+
+def test_gravure_au_milieu_d_une_phrase():
+    """Histoire au vrai du meurtre, 2027-01-02 : la légende se lit devant la phrase dans la vue normalisée, à sa place dans l'autre."""
+    h = rendu('<p><seg xml:id="d_s1"><orig><lb/>priſonnier, &amp;<pb n="59"/><figure><head><seg xml:id="d_s2"><orig>REPRESENTATION</orig><reg>REPRÉSENTATION</reg></seg></head></figure>'
+              '<pb n="60"/><lb/>que ſ\'il</orig><reg>prisonnier, et que s\'il</reg></seg></p>')
+    debut, phrase = h.split('<span class="seg" id="d_s1">')
+    assert 'class="legende pb-norm"' in debut and "REPRÉSENTATION" in debut and 'class="legende"' in phrase
+    assert h.count('id="d_s2"') == 1 and "prisonnier, et que s&#x27;il</span>" in phrase
