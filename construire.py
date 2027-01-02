@@ -136,7 +136,7 @@ def metadonnees(root, chemin: Path) -> dict:
         "auteurs": [a for a in map(mots, root.iterfind(".//t:titleStmt/t:author", NS)) if a],
         "auteurs_affiches": [crochets.entoure(a, mots(a)) for a in edition.iterfind("t:author", NS) if mots(a)] if edition is not None else [],
         "imprimeur": dans(edition, "t:publisher"),
-        "lieu": mots(lieu) + (" ?" if lieu is not None and lieu.get("cert") else ""),
+        "lieu": crochets.entoure(lieu, mots(lieu)) + (" ?" if lieu is not None and lieu.get("cert") else ""),
         "etendue": dans(edition, "t:extent"),
         "ustc": dans(edition, "t:idno[@type='USTC']"),
         "oclc": dans(edition, "t:idno[@type='OCLC']"),
@@ -732,7 +732,7 @@ def page_catalogue(livres: list[dict]) -> str:
         lignes.append(f"""<tr data-pages="{m['pages']}">
   <td class="num" data-val="{esc(m['annee'])}">{esc(crochets.annee(m))}</td>
   <td><a href="{esc(m['id'])}.html">{esc(m['titre'])}</a>{f'<span class="qui">{esc(qui)}</span>' if qui else ''}</td>
-  <td>{esc(m['lieu']) or '<span class="vide" title="Lieu inconnu">—</span>'}</td><td>{esc(', '.join(m['langues']))}</td>
+  <td{f' data-val="{esc(m["lieu"].strip("[]"))}"' if m['lieu'].startswith('[') else ''}>{esc(m['lieu']) or '<span class="vide" title="Lieu inconnu">—</span>'}</td><td>{esc(', '.join(m['langues']))}</td>
   <td class="num">{ustc}</td><td class="num">{m['pages']}</td><td><span class="badge {classe}" title="{info}">{m['controle']}</span></td>
   <td class="date" data-val="{esc(m['publie_le'])}"{f' title="mis à jour le {date_fr(m["maj_le"])}"' if m['maj_le'] else ''}>{date_courte(m['publie_le'])}</td></tr>""")
     return f"""

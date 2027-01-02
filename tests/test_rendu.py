@@ -402,3 +402,11 @@ def test_gravure_au_milieu_d_une_phrase():
     debut, phrase = h.split('<span class="seg" id="d_s1">')
     assert 'class="legende pb-norm"' in debut and "REPRÉSENTATION" in debut and 'class="legende"' in phrase
     assert h.count('id="d_s2"') == 1 and "prisonnier, et que s&#x27;il</span>" in phrase
+
+
+def test_lieu_absent_de_la_page_de_titre():
+    """Édit de 1563, 2027-01-02 : [Orléans], demandé par Lorenzo."""
+    m = construire.metadonnees(ET.fromstring(f'''<TEI xmlns="{TEI}"><teiHeader><fileDesc><titleStmt><title>T</title></titleStmt><sourceDesc><bibl type="edition"><title>T</title>
+<pubPlace><supplied reason="absent-page-de-titre">Orléans</supplied></pubPlace><publisher>Par Eloy Gibier</publisher><date when="1563">1563</date><idno type="USTC">2868</idno></bibl></sourceDesc></fileDesc></teiHeader><text><body/></text></TEI>'''), Path("x.xml"))
+    assert m["lieu"] == "[Orléans]" and "[Orléans], Par Eloy Gibier, 1563" in construire.notice(m)
+    assert '<td data-val="Orléans">[Orléans]</td>' in construire.page_catalogue([m])  # trié à O, pas avant A
